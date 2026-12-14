@@ -8,7 +8,7 @@
 import { NUTRITION_SCHEMA, REASONING_PREAMBLE, DISHES } from './_food-eval-prompt.js'
 
 const MODELS = new Set([
-  'openai/gpt-4o', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna',
+  'openai/gpt-4o', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'openai/gpt-6.3-astra', 'openai/gpt-6.1-terra',
   'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5',
   'google/gemini-3.6-flash', 'google/gemini-3.1-pro-preview',
 ])
@@ -35,9 +35,14 @@ async function ask(model, dataUrl, token, structured) {
     }],
   }
   if (structured) body.response_format = { type: 'json_schema', json_schema: { name: 'nutrition_analysis', strict: true, schema: NUTRITION_SCHEMA } }
-  const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+  // OpenAI models go straight to OpenAI with the app's own server-side key;
+  // the rest go through AI Gateway (needs a card on the gateway).
+  const direct = model.startsWith('openai/') && process.env.OPENAI_API_KEY
+  if (direct) body.model = model.slice('openai/'.length)
+  if (direct && !/^gpt-4/.test(body.model)) delete body.temperature // newer reasoning models only take the default
+  const r = await fetch(direct ? 'https://api.openai.com/v1/chat/completions' : 'https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${direct ? process.env.OPENAI_API_KEY : token}` },
     body: JSON.stringify(body),
   })
   const raw = await r.text()
