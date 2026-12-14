@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
 import { emailSenders, isPayDeposit, workNotesName } from '../src/lib/connectors.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
+import { parseCsv, readBankFile, rowDay, summarise } from '../src/lib/bankCsv.js'
 
 const cases = []
 const check = (name, fn) => {
@@ -115,6 +116,98 @@ check('connectors: pay keywords, senders, work notes name', () => {
   assert.equal(workNotesName([{ provider: 'wheniwork', category: 'work' }]), 'When I Work')
   assert.equal(workNotesName([{ provider: 'work_notes', category: 'work' }]), 'your work notes')
   assert.equal(workNotesName([]), 'your work notes')
+})
+
+// --- Any bank (CSV file) -----------------------------------------------------
+const noon = (y, m, d) => new Date(y, m - 1, d, 12).toISOString()
+const brief = r => [rowDay(r), r.amount, r.direction, r.merchant]
+
+check('bank csv: parseCsv quotes, commas, newlines, CRLF, BOM, blank lines', () => {
+  const got = parseCsv('﻿a,"b, c","say ""hi"""\r\n\r\n"two\nlines",,x\n')
+  assert.deepEqual(got, [['a', 'b, c', 'say "hi"'], ['two\nlines', '', 'x']])
+})
+check('bank csv: no header, debit/credit with a masked card column', () => {
+  const file = [
+    '2026-12-01,ACORN BAKERY #12,4.50,,4500********1234',
+    '2026-12-02,PAYMENT - THANK YOU,,250.00,4500********1234',
+    '2026-12-03,BLUE OTTER TAXI,18.25,,4500********1234',
+  ].join('\n')
+  const { rows, skipped, format } = readBankFile(file)
+  assert.equal(format, 'no header: date/description/debit/credit')
+  assert.equal(skipped, 0)
+  assert.deepEqual(rows.map(r => [r.amount, r.direction, r.merchant]), [
+    [4.5, 'out', 'ACORN BAKERY #12'], [250, 'in', 'PAYMENT - THANK YOU'], [18.25, 'out', 'BLUE OTTER TAXI'],
+  ])
+  assert.equal(rows[0].occurred_at, noon(2026, 12, 1))
+  assert.equal(rows[0].source, 'csv_import')
+  assert.deepEqual(summarise(rows), { count: 3, from: '2026-12-01', to: '2026-12-03', inTotal: 250, outTotal: 22.75 })
+})
+check('bank csv: header with a signed amount and (12.34) negatives', () => {
+  const file = 'Date,Description,Amount\n2026-11-28,Moss Hardware,(12.34)\n2026-11-29,Payroll Gizmo Inc,"1,500.00"\n2026-11-30,Zero fee,0.00\n'
+  const { rows, skipped, format } = readBankFile(file)
+  assert.equal(format, 'header: date/description/amount')
+  assert.equal(skipped, 0)
+  assert.deepEqual(rows.map(r => [r.amount, r.direction]), [[12.34, 'out'], [1500, 'in']])
+})
+check('bank csv: RBC-like Description 1 + 2 and CAD$', () => {
+  const file = [
+    '"Account Type","Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"',
+    'Chequing,00000-1111111,12/1/2026,,"Contactless purchase","FERN GROCERS",-23.45,',
+    'Chequing,00000-1111111,12/2/2026,,"Payroll Deposit","WIDGETCO",1200.00,',
+  ].join('\n')
+  const { rows, format } = readBankFile(file)
+  assert.equal(format, 'header: date/description/amount')
+  assert.deepEqual(rows.map(brief), [
+    ['2026-12-01', 23.45, 'out', 'Contactless purchase FERN GROCERS'],
+    ['2026-12-02', 1200, 'in', 'Payroll Deposit WIDGETCO'],
+  ])
+})
+check('bank csv: DD/MM vs MM/DD from the whole file', () => {
+  const dmy = readBankFile('Date,Description,Amount\n03/04/2026,Kiln Cafe,-4\n25/04/2026,Kiln Cafe,-4\n')
+  assert.deepEqual(dmy.rows.map(r => rowDay(r)), ['2026-04-03', '2026-04-25'])
+  assert.match(dmy.format, /day first/)
+  const mdy = readBankFile('Date,Description,Amount\n03/04/2026,Kiln Cafe,-4\n04/25/2026,Kiln Cafe,-4\n')
+  assert.deepEqual(mdy.rows.map(r => rowDay(r)), ['2026-03-04', '2026-04-25'])
+  const both = readBankFile('Date,Description,Amount\n03/04/2026,Kiln Cafe,-4\n')
+  assert.equal(rowDay(both.rows[0]), '2026-03-04')
+  const words = readBankFile('"Dec 4, 2026",Kiln Cafe,-4.00,96.00\n4 Dec 2026,Kiln Cafe,-4.00,92.00\n')
+  assert.equal(words.format, 'no header: date/description/amount')
+  assert.deepEqual(words.rows.map(r => [rowDay(r), r.amount]), [['2026-12-04', 4], ['2026-12-04', 4]])
+})
+check('bank csv: quoted description with a comma', () => {
+  const { rows } = readBankFile('2026-12-05,"Pebble & Co, Toronto ON",9.99,\n')
+  assert.equal(rows[0].merchant, 'Pebble & Co, Toronto ON')
+})
+check('bank csv: identical rows get their own ref, re-reading gives the same refs', () => {
+  const file = '2026-12-06,QUILL COFFEE,3.75,\n2026-12-06,QUILL COFFEE,3.75,\n2026-12-07,QUILL COFFEE,3.75,\n'
+  const a = readBankFile(file).rows.map(r => r.source_ref)
+  assert.equal(new Set(a).size, 3)
+  assert.equal(a[0], 'csv:2026-12-06:375:out:quill coffee:0')
+  assert.equal(a[1], 'csv:2026-12-06:375:out:quill coffee:1')
+  assert.deepEqual(readBankFile(file).rows.map(r => r.source_ref), a)
+})
+check('bank csv: flip swaps in and out', () => {
+  const file = 'Date,Description,Amount\n2026-12-08,Harbor Books,25.00\n2026-12-09,Payment received,-100.00\n'
+  assert.deepEqual(readBankFile(file).rows.map(r => r.direction), ['in', 'out'])
+  assert.deepEqual(readBankFile(file, { flip: true }).rows.map(r => r.direction), ['out', 'in'])
+})
+check('bank csv: long digit runs are hidden, spaces tidied', () => {
+  const { rows } = readBankFile('2026-12-10,"  E-TRANSFER   1234567890123  Sam  ",,40.00\n')
+  assert.equal(rows[0].merchant, 'E-TRANSFER •••• Sam')
+  assert.equal(rows[0].merchant.length <= 120, true)
+})
+check('bank csv: junk lines are counted as skipped', () => {
+  const file = [
+    'Statement for account ending 9999',
+    '2026-12-11,Cedar Deli,12.00,',
+    'not a date,Cedar Deli,5.00,',
+    '2026-12-12,Cedar Deli,abc,',
+    '2026-12-13,Cedar Deli,,8.00',
+  ].join('\n')
+  const { rows, skipped } = readBankFile(file)
+  assert.deepEqual(rows.map(r => [r.amount, r.direction]), [[12, 'out'], [8, 'in']])
+  assert.equal(skipped, 3)
+  assert.deepEqual(readBankFile('hello\nworld\n'), { rows: [], skipped: 2, format: null })
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)

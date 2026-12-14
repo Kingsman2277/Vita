@@ -184,11 +184,7 @@ export default function Connections() {
         open={sheet?.type === 'csv'}
         onClose={close}
         accounts={hub.accounts}
-        onImported={async ({ inserted } = {}) => {
-          toast.success(inserted ? `Imported ${inserted} transaction${inserted === 1 ? '' : 's'}` : 'Imported')
-          await conn.markSynced('bank_csv').catch(() => {})
-          hub.refetch()
-        }}
+        onImported={() => { conn.refetch(); hub.refetch() }}
       />
       <BottomSheet open={sheet?.type === 'csv-info'} onClose={close} title={p?.name || ''}>
         <p className="text-sm text-muted">{p?.blurb}</p>

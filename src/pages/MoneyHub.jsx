@@ -27,7 +27,8 @@ function timeAgo(ts) {
 
 // "<Bank> alert", "Bank file", or the raw source for anything else.
 function sourceLabel(source) {
-  const p = PROVIDERS.find(x => x.source === source)
+  if (!source || source === 'manual') return 'Added by you'
+  const p = PROVIDERS.find(x => x.source && x.source === source)
   if (!p) return source
   return p.method === 'email' ? `${p.name} alert` : 'Bank file'
 }

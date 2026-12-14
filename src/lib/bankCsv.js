@@ -110,8 +110,8 @@ function dateOrder(cells) {
 export function parseAmount(raw) {
   let s = String(raw ?? '').trim()
   if (!s) return null
-  s = s.replace(/[$\s,]/g, '').replace(/^(?:CAD|USD|C|US)(?=[-+(.\d])/i, '').replace(/(?<=[\d.)])(?:CAD|USD)$/i, '')
-  if (!s) return null
+  s = s.replace(/[$\s,]/g, '').replace(/^(?:CAD|USD|C|US)(?=[-+(.\d])/i, '').replace(/([\d.)])(?:CAD|USD)$/i, '$1')
+  if (!s || s === '-') return null
   let neg = false
   if (s.startsWith('-')) { neg = !neg; s = s.slice(1) } else if (s.startsWith('+')) s = s.slice(1)
   if (/^\(.*\)$/.test(s)) { neg = !neg; s = s.slice(1, -1) }
@@ -199,29 +199,39 @@ function inferLayout(table) {
   if (date < 0) return null
 
   const isText = i => i !== date && share(i, s => s !== '' && !isNumOrEmpty(s) && !isDateLike(s)) >= 0.5
-  const numeric = i => i !== date && share(i, isNumOrEmpty) >= 0.9
+  const numeric = i => i !== date && share(i, isNumOrEmpty) >= 0.6
   let desc = -1
   for (let i = date + 1; i < width; i++) if (isText(i)) { desc = i; break }
   if (desc < 0) for (let i = 0; i < date; i++) if (isText(i)) { desc = i; break }
 
   const start = Math.max(date, desc) + 1
+  const hasNegative = i => col(i).some(s => (parseAmount(s) ?? 0) < 0)
+  const next = i => (i + 1 < width && numeric(i + 1) ? i + 1 : -1)
   let a = -1
-  for (let i = start; i < width; i++) if (numeric(i) && share(i, isFilled) > 0) { a = i; break }
-  if (a < 0) {
-    // Perhaps the first money column is empty in the sample (only credits so far).
-    for (let i = start; i < width; i++) if (numeric(i)) { a = i; break }
-  }
+  for (let i = start; i < width; i++) if (numeric(i)) { a = i; break }
   if (a < 0) return null
-  const b = a + 1 < width && numeric(a + 1) ? a + 1 : -1
+  let b = next(a)
+  // A blank column before a signed amount (an unused cheque number, say).
+  if (b >= 0 && !col(a).some(isFilled) && hasNegative(b)) { a = b; b = next(a) }
 
   const base = { header: false, date, desc: desc >= 0 ? [desc] : [], descAlt: [], type: -1 }
   if (b < 0) return { ...base, mode: 'signed', amounts: [a] }
   const both = sample.filter(r => isFilled(r[a]) && isFilled(r[b])).length
-  const aNegative = col(a).some(s => (parseAmount(s) ?? 0) < 0)
-  const bEver = col(b).some(isFilled)
   // Two money columns both filled on most rows: amount then a running balance.
-  if (both > sample.length / 2 || (aNegative && !bEver)) return { ...base, mode: 'signed', amounts: [a] }
+  if (both > sample.length / 2 || (hasNegative(a) && !col(b).some(isFilled))) return { ...base, mode: 'signed', amounts: [a] }
   return { ...base, mode: 'split', debit: a, credit: b }
+}
+
+// An unquoted "Dec 4, 2026" arrives as two cells, "Dec 4" and " 2026": join them.
+function joinSplitDates(row) {
+  const out = []
+  for (let i = 0; i < row.length; i++) {
+    if (/^\s*[A-Za-z]{3,9}\.?\s+\d{1,2}\s*$/.test(row[i]) && /^\s*\d{4}\s*$/.test(row[i + 1] ?? '')) {
+      out.push(`${row[i].trim()}, ${row[i + 1].trim()}`)
+      i++
+    } else out.push(row[i])
+  }
+  return out
 }
 
 function formatLabel(layout, order) {
@@ -237,7 +247,7 @@ function formatLabel(layout, order) {
 //   format   short description of the layout found, or null
 // `flip` swaps in and out, for card exports that show charges as positive.
 export function readBankFile(text, { flip = false } = {}) {
-  const table = parseCsv(text)
+  const table = parseCsv(text).map(joinSplitDates)
   let layout = null
   let first = 0
   for (let i = 0; i < Math.min(table.length, 15); i++) {
