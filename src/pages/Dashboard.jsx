@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AppHeader, Button, Gauge, ListRow, PlanRow, SectionHeader, Skeleton } from '../components/ui'
+import { AppHeader, Button, Gauge, Group, PlanRow, SectionHeader, Skeleton } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
@@ -39,25 +39,29 @@ function Amount({ value, className = '' }) {
   )
 }
 
-function Stat({ value, label, dot, onClick }) {
+function Stat({ value, label, onClick }) {
   return (
-    <button type="button" onClick={onClick} className="flex-1 min-w-0 flex flex-col items-center gap-1 py-1 rounded-[14px] active:bg-card-2/60">
-      <span className="text-[24px] font-semibold text-fg tabular-nums leading-none">{value}</span>
-      <span className="flex items-center gap-1.5 text-[15px] text-muted truncate max-w-full">
-        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dot }} aria-hidden="true" />
-        {label}
-      </span>
+    <button type="button" onClick={onClick} className="flex-1 min-w-0 flex flex-col items-center gap-1 py-2 active:bg-card-2/60">
+      <span className="text-[19px] font-semibold text-fg tabular-nums leading-none tracking-[-0.01em]">{value}</span>
+      <span className="text-[13px] text-muted truncate max-w-full">{label}</span>
     </button>
   )
+}
+
+const STATUS_CHIP = {
+  under: 'bg-sage-soft text-sage',
+  on: 'bg-sage-soft text-sage',
+  ahead: 'bg-accent-soft text-accent',
+  over: 'bg-danger-soft text-danger',
 }
 
 function SpendPanel({ pace, stats, onSetup }) {
   if (!pace.ready) {
     return (
-      <section className="bg-card rounded-card shadow-panel p-6 text-center">
-        <p className="text-[15px] text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>Left to spend</p>
-        <p className="text-[24px] text-fg mt-1">Set up your budget</p>
-        <p className="text-[16px] text-muted mt-1 mb-5 max-w-[30ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
+      <section className="bg-card rounded-card shadow-panel px-6 py-7 text-center">
+        <p className="wi-label">Left to spend</p>
+        <p className="font-serif text-[24px] text-fg mt-2">Set up your budget</p>
+        <p className="text-[15px] leading-relaxed text-muted mt-1.5 mb-5 max-w-[32ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
         <Button size="md" onClick={onSetup}>Set up budget</Button>
       </section>
     )
@@ -67,25 +71,44 @@ function SpendPanel({ pace, stats, onSetup }) {
   const label = `Left to spend ${formatCurrency(pace.left)}. Spent ${Math.round(pace.spentRatio * 100)} percent of the month's spending money; pace is ${Math.round(pace.paceRatio * 100)} percent.`
 
   return (
-    <section className="bg-card rounded-card shadow-panel px-5 pt-5 pb-4">
-      <Gauge value={pace.spentRatio} marker={pace.paceRatio} tone={tone} label={label} className="max-w-[320px] mx-auto">
-        <p className="text-[15px] font-semibold text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>
-          {pace.left < 0 ? 'Over by' : 'Left to spend'}
-        </p>
-        <p className={`text-[46px] leading-none tracking-[-0.02em] ${pace.left < 0 ? 'text-danger' : 'text-fg'}`}>
-          <Amount value={Math.abs(pace.left)} />
-        </p>
-      </Gauge>
-      <p className="flex items-center justify-center gap-2 text-[16px] text-muted mt-3">
-        <span className="w-2.5 h-2.5 rounded-full" style={{ background: pace.status === 'ahead' || pace.status === 'over' ? 'var(--wi-orange-fill)' : 'var(--wi-sage-fill)' }} aria-hidden="true" />
-        Day {pace.day} of {pace.daysInMonth} · {PACE_LABEL[pace.status]}
-      </p>
+    <section className="bg-card rounded-card shadow-panel overflow-hidden">
+      <div className="px-6 pt-6 pb-5">
+        <Gauge value={pace.spentRatio} marker={pace.paceRatio} tone={tone} label={label} className="max-w-[248px] mx-auto">
+          <p className="wi-label">{pace.left < 0 ? 'Over by' : 'Left to spend'}</p>
+          <p className={`font-serif text-[40px] leading-none tracking-[-0.02em] mt-1 ${pace.left < 0 ? 'text-danger' : 'text-fg'}`}>
+            <Amount value={Math.abs(pace.left)} />
+          </p>
+        </Gauge>
+        <div className="flex items-center justify-center gap-2 mt-4 text-[14px]">
+          <span className={`px-2.5 py-1 rounded-full font-medium ${STATUS_CHIP[pace.status]}`}>
+            {PACE_LABEL[pace.status].replace(/^./, c => c.toUpperCase())}
+          </span>
+          <span className="text-muted">Day {pace.day} of {pace.daysInMonth}</span>
+        </div>
+      </div>
       {stats.length > 0 && (
-        <div className="flex gap-1 mt-4 pt-4 border-t border-divider">
+        <div className="flex border-t border-divider divide-x divide-divider">
           {stats.map(s => <Stat key={s.label} {...s} />)}
         </div>
       )}
     </section>
+  )
+}
+
+function BillRow({ bill, onClick }) {
+  const month = bill.due.toLocaleDateString('en-CA', { month: 'short' })
+  return (
+    <button type="button" onClick={onClick} className="w-full min-h-[64px] flex items-center gap-3.5 pl-4 pr-4 py-3 text-left active:bg-card-2/70">
+      <span className="w-11 h-11 shrink-0 rounded-[12px] bg-card-2 flex flex-col items-center justify-center leading-none" aria-hidden="true">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-accent">{month}</span>
+        <span className="text-[17px] font-semibold text-fg tabular-nums mt-0.5">{bill.due.getDate()}</span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-medium text-fg truncate">{bill.name}</span>
+        <span className="block text-[14px] text-muted mt-0.5">{inDays(bill.days).replace(/^./, c => c.toUpperCase())}</span>
+      </span>
+      <span className="shrink-0 text-[16px] font-semibold text-fg tabular-nums">{money(bill.amount)}</span>
+    </button>
   )
 }
 
@@ -147,7 +170,7 @@ export default function Dashboard() {
     plan.push({
       key: 'training', dot: DOT.health,
       title: dayTemplate?.day_label ? `${dayTemplate.day_label} session` : "Today's session",
-      detail: `Health · ${completedCount} of ${totalCount} exercises`,
+      detail: `${completedCount} of ${totalCount} exercises`,
       done: training.done, onClick: () => navigate('/body/training'),
     })
   }
@@ -157,7 +180,7 @@ export default function Dashboard() {
     plan.push({
       key: 'food', dot: DOT.health,
       title: `Log ${meal}`,
-      detail: todayCalories > 0 ? `Health · ${todayCalories.toLocaleString()} kcal so far today` : 'Health · nothing logged yet today',
+      detail: todayCalories > 0 ? `${todayCalories.toLocaleString()} kcal so far today` : 'Nothing logged yet today',
       done: logged, onClick: () => navigate('/body/food'),
     })
   }
@@ -166,7 +189,7 @@ export default function Dashboard() {
     plan.push({
       key: 'weight', dot: DOT.health,
       title: 'Log your weight',
-      detail: latestWeight ? `Health · last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Health · start your trend',
+      detail: latestWeight ? `Last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Start your trend',
       done: loggedToday, onClick: () => openQuickAdd('weight'),
     })
   }
@@ -174,7 +197,7 @@ export default function Dashboard() {
     plan.push({
       key: 'sort', dot: DOT.wealth,
       title: `Sort ${unsorted} charge${unsorted === 1 ? '' : 's'}`,
-      detail: 'Wealth · personal or work',
+      detail: 'Personal or work',
       done: false, onClick: () => navigate('/money/sort'),
     })
   }
@@ -189,14 +212,13 @@ export default function Dashboard() {
     <div className="page-container">
       <div>
         <AppHeader caption={dateCaption(now)} title={name ? `${greeting(now)},` : greeting(now)} warm={name || undefined} />
-        {!loading && sentence && <p className="text-[19px] leading-[1.5] text-fg-2 mt-3 max-w-[36ch]">{sentence}</p>}
+        {!loading && sentence && <p className="text-[16px] leading-[1.55] text-fg-2 mt-3 max-w-[40ch]">{sentence}</p>}
       </div>
 
       {loading ? (
         <div className="flex flex-col gap-3">
-          <Skeleton height={340} radius={24} />
-          <Skeleton height={56} radius={12} />
-          <Skeleton height={56} radius={12} />
+          <Skeleton height={320} radius={24} />
+          <Skeleton height={200} radius={20} />
         </div>
       ) : (
         <>
@@ -204,24 +226,19 @@ export default function Dashboard() {
 
           {plan.length > 0 && (
             <section>
-              <SectionHeader title="Today's plan" meta={`${doneCount} of ${plan.length} done`} className="mb-1" />
-              {plan.map((p, i) => <PlanRow key={p.key} {...p} divider={i < plan.length - 1} />)}
+              <SectionHeader plain title="Today's plan" meta={`${doneCount} of ${plan.length} done`} />
+              <Group inset={40}>
+                {plan.map(p => <PlanRow key={p.key} {...p} />)}
+              </Group>
             </section>
           )}
 
           {showMoney && bills.length > 0 && (
             <section>
-              <SectionHeader title="Coming up" meta={pace.ready && pace.left >= 0 ? 'All set aside' : undefined} className="mb-1" />
-              {bills.slice(0, 3).map(b => (
-                <ListRow
-                  key={b.id || b.name}
-                  dot={DOT.wealth}
-                  title={b.name}
-                  meta={`${inDays(b.days).replace(/^./, c => c.toUpperCase())} · ${b.due.toLocaleDateString('en-CA', { day: 'numeric', month: 'short' })}`}
-                  amount={money(b.amount)}
-                  onClick={() => navigate('/money/budget')}
-                />
-              ))}
+              <SectionHeader plain title="Coming up" meta={pace.ready && pace.left >= 0 ? 'All set aside' : undefined} />
+              <Group inset={74}>
+                {bills.slice(0, 3).map(b => <BillRow key={b.id || b.name} bill={b} onClick={() => navigate('/money/budget')} />)}
+              </Group>
             </section>
           )}
 

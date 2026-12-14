@@ -29,7 +29,7 @@ export default function SegmentedControl({ options = [], value, onChange, classN
             aria-selected={active}
             onClick={() => onChange?.(opt.value)}
             className={`relative z-[1] flex-1 min-w-0 h-11 rounded-[14px] grid place-items-center truncate ${
-              dense ? 'text-[15px] px-1' : 'text-[17px] px-2'
+              dense ? 'text-[14px] px-1' : 'text-[15px] px-2'
             } ${active ? 'text-fg font-semibold' : 'text-muted'}`}
           >
             {opt.label}

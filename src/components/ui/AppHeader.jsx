@@ -51,11 +51,11 @@ export default function AppHeader({ title, warm, caption, avatarInitial, right, 
           )}
           <div className="min-w-0">
             {caption && (
-              <p className="text-[15px] font-semibold text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>
+              <p className="wi-label mb-1.5">
                 {caption}
               </p>
             )}
-            <h1 ref={titleRef} className="text-[34px] leading-[1.1] font-normal tracking-[-0.015em] text-fg">
+            <h1 ref={titleRef} className="font-serif text-[32px] leading-[1.12] font-normal tracking-[-0.015em] text-fg">
               {title}
               {warm && <> <i className="italic">{warm}</i></>}
             </h1>
