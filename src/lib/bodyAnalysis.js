@@ -6,6 +6,9 @@
 
 const MS_DAY = 24 * 60 * 60 * 1000
 
+/** Days of weigh-ins the weight rate is worked out from. */
+export const RATE_WINDOW_DAYS = 28
+
 /** Parse a 'YYYY-MM-DD' string as a local-midnight Date (no UTC shift). */
 export function parseDateLocal(dateStr) {
   if (!dateStr) return null
@@ -158,8 +161,12 @@ export function computePace(logs, target, today = new Date()) {
   const current = latest.weight
   const remaining = current - targetWeight // positive = need to lose
 
-  // Use at most the last 21 entries for the fit — responsive to recent behavior.
-  const fitWindow = sorted.slice(-21)
+  // The rate comes from the last 4 weeks of weigh-ins (owner decision,
+  // Dec 2026): the 28 days ending at the latest entry. Health and Vision
+  // both read it from here, so they always show the same number.
+  const windowStart = parseDateLocal(latest.date)
+  windowStart.setDate(windowStart.getDate() - (RATE_WINDOW_DAYS - 1))
+  const fitWindow = sorted.filter(p => parseDateLocal(p.date) >= windowStart)
   const fit = linearFit(fitWindow)
   const slope = fit ? fit.slopePerDay : null
 
