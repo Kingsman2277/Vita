@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import toast from 'react-hot-toast'
-import Card from '../components/Card'
-import { AppHeader, BottomSheet as Modal, Button } from '../components/ui'
+import { AppHeader, BottomSheet, Button, ColorCard, Group, SectionHeader } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import WeightChart from '../components/WeightChart'
 import { useGoals } from '../hooks/useGoals'
@@ -10,21 +9,11 @@ import { useBodyMetrics } from '../hooks/useBodyMetrics'
 import { useExpenses } from '../hooks/useExpenses'
 import { useFoodLogs } from '../hooks/useFoodLogs'
 import { formatCurrency, formatDate, getToday } from '../lib/helpers'
-import { mondayOf, parseDateLocal, toLocalISODate } from '../lib/bodyAnalysis'
+import { RATE_WINDOW_DAYS, mondayOf, parseDateLocal, toLocalISODate } from '../lib/bodyAnalysis'
 
-const STATUS_COLOR = {
-  green: 'var(--success)',
-  yellow: 'var(--warning)',
-  red: 'var(--danger)',
-  unknown: 'var(--muted-foreground)',
-}
-const STATUS_SOFT = {
-  green: 'var(--success-soft)',
-  yellow: 'var(--warning-soft)',
-  red: 'var(--danger-soft)',
-  unknown: 'var(--muted)',
-}
-
+// Health → Progress (redesign D × C): weight today in print, the trend in
+// pen, the pace note in sage handwriting, then weigh-ins, week by week and
+// measurements as ruled lists. The rate is computePace's 4-week fit only.
 export default function BodyGoals() {
   const { bodyGoal, saveGoal, loading: goalLoading } = useGoals()
   const {
@@ -170,6 +159,9 @@ export default function BodyGoals() {
     }
   }
 
+  // How many weigh-ins the list shows before "Show all" (display only).
+  const [showAllLogs, setShowAllLogs] = useState(false)
+
   if (loading) return <div className="page-container"><SkeletonLoader count={4} height="h-40" /></div>
 
   const targetWeight = Number(target.target_weight) || null
@@ -178,357 +170,474 @@ export default function BodyGoals() {
   const lostTotal = startWeight != null && currentWeight != null ? startWeight - currentWeight : null
   const hasMood = logs.some(l => l.mood != null)
 
+  // The rate: only ever the 4-week fit from computePace (owner decision),
+  // so this page and Vision always agree. "In 4 weeks" is the same slope
+  // over 28 days, and is only said when there are 4 weeks of weigh-ins.
+  const slope = pace.slopePerDay
+  const perWeek = slope != null ? Math.abs(slope * 7) : null
+  const perWindow = slope != null ? Math.abs(slope * RATE_WINDOW_DAYS) : null
+  const fullWindow = latest && logs.length > 1 && daysApart(logs[0].date, latest.date) >= RATE_WINDOW_DAYS - 1
+  let rateLine = null
+  if (currentWeight != null) {
+    if (slope == null) rateLine = targetWeight ? 'Log a few more weigh-ins to see your rate' : 'Set a goal to see your rate and a date'
+    else if (perWeek < 0.05) rateLine = `Holding steady${fullWindow ? ' over 4 weeks' : ''} · under 0.1 lb a week`
+    else if (fullWindow) rateLine = `${slope < 0 ? 'Down' : 'Up'} ${perWindow.toFixed(1)} lb in 4 weeks · about ${perWeek.toFixed(1)} lb a week`
+    else rateLine = `${slope < 0 ? 'Down' : 'Up'} about ${perWeek.toFixed(1)} lb a week`
+  }
+  const note = paceNote(pace, targetWeight, target.target_date)
+  const reached = typeof pace.label === 'string' && pace.label.startsWith('Goal reached')
+  const toGo = targetWeight != null && currentWeight != null ? Math.abs(currentWeight - targetWeight) : null
+  const isToday = latest?.date === getToday()
+
+  // The measurement tile: waist if there is one, else the first measured.
+  const tileKey = latestByKey.waist ? 'waist' : METRIC_KEYS.find(k => latestByKey[k])
+  const tileChange = tileKey ? measurementChange(metrics, tileKey) : null
+
+  const recentLogs = [...logs].reverse().slice(0, showAllLogs ? 30 : 6)
+
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-    >
-      <AppHeader
-        title="Progress"
-        caption={
-          currentWeight != null
-            ? `${currentWeight.toFixed(1)} LB CURRENT${targetWeight ? ` · ${(currentWeight - targetWeight).toFixed(1)} TO GO` : ''}`
-            : 'NO ENTRIES YET'
-        }
-        right={<Button size="md" onClick={openNewLog}>+ Weight</Button>}
-      />
+    <div className="page-container">
+      <div>
+        <AppHeader caption="Health" title="Progress" />
+        <p className="text-[14px] text-muted mt-2">
+          Rate uses your last 4 weeks{logs.length > 0 ? ` · ${logs.length} weigh-in${logs.length === 1 ? '' : 's'}` : ''}
+        </p>
+      </div>
 
-      {/* Hero: Pace + Streak */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="hero-card" style={{ padding: 24 }}>
-          <div className="flex items-center gap-2" style={{ marginBottom: 12 }}>
-            <StatusDot status={pace.status} />
-            <p className="label stat-label" style={{ margin: 0 }}>Pace</p>
-          </div>
-          <p className="text-foreground" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>
-            {pace.label}
-          </p>
-          {pace.slopePerDay != null && (
-            <p className="text-muted-foreground mt-2" style={{ fontSize: 12 }}>
-              {pace.slopePerDay > 0 ? '+' : ''}{(pace.slopePerDay * 7).toFixed(2)} lbs/week trend
-              {targetWeight != null && target.target_date && <> · goal {new Date(target.target_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</>}
-            </p>
+      {/* Weight today, the line in pen, and the pace note; the tiles beside it */}
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-8">
+        <section aria-label="Weight">
+          {currentWeight == null ? (
+            <div className="py-2">
+              <p className="nb-kicker text-muted">Weight today</p>
+              <p className="nb-hand text-[32px] mt-2">no weigh-ins yet</p>
+              <p className="text-[15px] text-muted mt-1 max-w-[34ch]">Log your first weight to start seeing your trend and pace.</p>
+              <Button size="md" className="mt-4" onClick={openNewLog}>Log a weight</Button>
+            </div>
+          ) : (
+            <>
+              <p className="nb-kicker text-muted">
+                {isToday ? 'Weight today' : `Last weigh-in · ${formatDate(latest.date)}`}
+              </p>
+              <p className="nb-figure text-[64px] text-fg mt-1.5">
+                {currentWeight.toFixed(1)}
+                <span className="text-[22px] tracking-normal font-bold text-muted ml-1.5">lb</span>
+              </p>
+              {rateLine && <p className="text-[15px] font-semibold text-fg-2 mt-2">{rateLine}</p>}
+              <div className="mt-4 -ml-1">
+                <WeightChart
+                  smoothed={smoothed}
+                  milestones={milestones}
+                  targetWeight={targetWeight}
+                  projectedDate={pace.projectedDate}
+                  showMood={hasMood}
+                  logs={logs}
+                />
+              </div>
+              {note && <p className={`nb-hand text-[23px] mt-1 ${note.cls}`}>{note.text}</p>}
+              {milestones.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <span className="nb-hand text-[20px] text-sage">milestones</span>
+                  {milestones.map(m => (
+                    <span key={`${m.weight}-${m.date}`} className="rounded-full border-[1.4px] border-sage px-2.5 py-1 text-[13px] font-bold text-sage tabular-nums whitespace-nowrap">
+                      {m.weight} lb · {dayLabel(m.date)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
           )}
-          <Button variant="secondary" size="sm" className="mt-4" onClick={() => setGoalModalOpen(true)}>
-            {targetWeight ? 'Edit goal' : 'Set a goal'}
-          </Button>
-        </div>
+        </section>
 
-        <div className="hero-card" style={{ padding: 24 }}>
-          <p className="label stat-label" style={{ marginBottom: 12 }}>Logging Streak</p>
-          <p className="text-foreground" style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1 }}>
-            {streak} <span className="text-muted-foreground" style={{ fontSize: 16, fontWeight: 500 }}>day{streak === 1 ? '' : 's'}</span>
-          </p>
-          {staleDays != null && staleDays >= 3 && (
-            <p style={{ fontSize: 12, color: 'var(--warning)', marginTop: 10 }}>
-              Last logged {staleDays} days ago
-            </p>
-          )}
-          {lostTotal != null && lostTotal > 0 && (
-            <p className="text-muted-foreground" style={{ fontSize: 12, marginTop: 10 }}>
-              −{lostTotal.toFixed(1)} lbs from start
-            </p>
-          )}
-          {lostTotal != null && lostTotal < 0 && (
-            <p className="text-muted-foreground" style={{ fontSize: 12, marginTop: 10 }}>
-              +{Math.abs(lostTotal).toFixed(1)} lbs from start
-            </p>
-          )}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-1 md:gap-6 md:pt-3">
+          <ColorCard
+            as="button"
+            type="button"
+            tone="sage"
+            tilt={-1.2}
+            tapeX="32%"
+            tapeTilt={3}
+            onClick={() => setGoalModalOpen(true)}
+            aria-label={targetWeight ? `Edit body goal: ${targetWeight} lb${target.target_date ? ` by ${dayLabel(target.target_date)}` : ''}` : 'Set a body goal'}
+            className="!p-4 min-h-[128px]"
+          >
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-bold">{targetWeight && !reached && toGo != null ? 'To go' : 'Body goal'}</span>
+              <PencilIcon />
+            </span>
+            {targetWeight ? (
+              reached ? (
+                <>
+                  <span className="block nb-figure text-[38px] mt-1.5">{targetWeight}<span className="text-[16px] tracking-normal ml-1">lb</span></span>
+                  <span className="block nb-hand text-[22px] text-inherit mt-1">reached, nice work</span>
+                </>
+              ) : (
+                <>
+                  <span className="block nb-figure text-[38px] mt-1.5 tabular-nums">
+                    {toGo != null ? toGo.toFixed(1) : targetWeight}<span className="text-[16px] tracking-normal ml-1">lb</span>
+                  </span>
+                  <span className="block text-[13.5px] font-semibold mt-1">
+                    {toGo != null ? `to ${targetWeight}` : 'target'}{target.target_date ? ` by ${dayLabel(target.target_date)}` : ''}
+                  </span>
+                </>
+              )
+            ) : (
+              <>
+                <span className="block nb-hand text-[30px] text-inherit mt-1">set a goal</span>
+                <span className="block text-[13.5px] font-semibold mt-1">a weight and a date</span>
+              </>
+            )}
+          </ColorCard>
+
+          <ColorCard
+            as="button"
+            type="button"
+            tone="paper"
+            tilt={1.2}
+            tapeX="68%"
+            tapeTilt={-4}
+            onClick={openNewMetric}
+            aria-label={tileKey ? `Log measurements. Latest ${METRIC_NAME[tileKey].toLowerCase()} ${latestByKey[tileKey].value}${METRIC_UNIT[tileKey]}` : 'Log measurements'}
+            className="!p-4 min-h-[128px]"
+          >
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-bold text-fg">{tileKey ? METRIC_NAME[tileKey] : 'Measurements'}</span>
+              <span className="text-[15px] font-bold text-accent" aria-hidden="true">+</span>
+            </span>
+            {tileKey ? (
+              <>
+                <span className="block nb-figure text-[38px] text-fg mt-1.5 tabular-nums">
+                  {latestByKey[tileKey].value}<span className="text-[16px] tracking-normal ml-1">{tileKey === 'body_fat' ? '%' : 'in'}</span>
+                </span>
+                <span className="block text-[13.5px] text-muted mt-1 tabular-nums">
+                  {tileChange
+                    ? `${tileChange.diff < 0 ? '−' : tileChange.diff > 0 ? '+' : '±'}${Math.abs(tileChange.diff).toFixed(1)} since ${dayLabel(tileChange.since)}`
+                    : dayLabel(latestByKey[tileKey].date)}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="block nb-hand text-[26px] mt-1">add your waist</span>
+                <span className="block text-[13.5px] text-muted mt-1">progress beyond the scale</span>
+              </>
+            )}
+          </ColorCard>
         </div>
       </div>
 
-      {/* Trend chart */}
-      <Card style={{ padding: '20px 20px 16px' }}>
-        <div className="flex items-center justify-between" style={{ marginBottom: 16 }}>
-          <h2 className="section-title" style={{ margin: 0 }}>Weight Trend</h2>
-          <span className="text-muted-foreground" style={{ fontSize: 12 }}>
-            {logs.length} entr{logs.length === 1 ? 'y' : 'ies'}
-          </span>
-        </div>
-        <WeightChart
-          smoothed={smoothed}
-          milestones={milestones}
-          targetWeight={targetWeight}
-          showMood={hasMood}
-          logs={logs}
-        />
-        {milestones.length > 0 && (
-          <div className="flex flex-wrap" style={{ gap: 6, marginTop: 12 }}>
-            {milestones.map(m => (
-              <span key={`${m.weight}-${m.date}`} style={{
-                fontSize: 11, fontWeight: 500, padding: '4px 10px', borderRadius: 999,
-                background: 'var(--success-soft)', color: 'var(--success)', whiteSpace: 'nowrap',
-              }}>
-                🎯 {m.weight} on {formatDate(m.date)}
-              </span>
-            ))}
-          </div>
-        )}
-      </Card>
+      {/* Weigh-ins and the week-by-week notes */}
+      <div className="flex flex-col gap-8 md:grid md:grid-cols-2 md:items-start md:gap-8">
+        <section className="flex flex-col">
+          <SectionHeader title="Weigh-ins" action={{ label: '+ Log', onClick: openNewLog }} />
+          {logs.length === 0 ? (
+            <div className="py-6 text-center">
+              <p className="nb-hand text-[26px]">nothing logged yet</p>
+              <p className="text-[14.5px] text-muted mt-1 max-w-[34ch] mx-auto">Your weigh-ins will line up here, newest first.</p>
+            </div>
+          ) : (
+            <>
+              <p className="text-[13.5px] text-muted mt-1.5 tabular-nums">
+                {streak}-day streak
+                {lostTotal != null && Math.abs(lostTotal) >= 0.05 && ` · ${lostTotal > 0 ? 'down' : 'up'} ${Math.abs(lostTotal).toFixed(1)} lb since ${dayLabel(logs[0].date)}`}
+              </p>
+              {staleDays != null && staleDays >= 3 && (
+                <p className="nb-hand text-[21px] text-accent mt-1">last weigh-in was {staleDays} days ago</p>
+              )}
+              <Group className="mt-1">
+                {recentLogs.map(l => {
+                  const idx = logs.indexOf(l)
+                  const prev = idx > 0 ? logs[idx - 1] : null
+                  const delta = prev ? l.weight - prev.weight : null
+                  const extra = [
+                    delta == null ? null : Math.abs(delta) < 0.05 ? 'same as before' : `${delta < 0 ? 'down' : 'up'} ${Math.abs(delta).toFixed(1)}`,
+                    l.mood != null ? `mood ${l.mood}/5` : null,
+                    l.energy != null ? `energy ${l.energy}/5` : null,
+                    l.note || null,
+                  ].filter(Boolean).join(' · ')
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => openEditLog(l)}
+                      aria-label={`${formatDate(l.date)}: ${l.weight.toFixed(1)} lb. Edit entry`}
+                      className="w-full min-h-[56px] flex items-center gap-3 py-3 text-left active:bg-card-2/60"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-2.5 h-2.5 shrink-0 rounded-full ${l === latest ? 'bg-sage-fill' : 'border-[1.4px] border-pen-soft'}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-semibold text-fg">{formatDate(l.date)}</span>
+                        {extra && <span className="block text-[13.5px] text-muted mt-0.5 truncate tabular-nums">{extra}</span>}
+                      </span>
+                      <span className="shrink-0 text-[16px] font-bold text-fg tabular-nums">{l.weight.toFixed(1)} lb</span>
+                    </button>
+                  )
+                })}
+              </Group>
+              {logs.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllLogs(v => !v)}
+                  aria-expanded={showAllLogs}
+                  className="self-start min-h-11 mt-1 text-[15px] font-bold text-accent"
+                >
+                  {showAllLogs ? 'Show fewer' : `Show all ${Math.min(30, logs.length)}`}
+                </button>
+              )}
+              {showAllLogs && logs.length > 30 && (
+                <p className="text-[13px] text-muted">Showing the most recent 30 of {logs.length}</p>
+              )}
+            </>
+          )}
+        </section>
 
-      {/* Weekly Insights: cross-reference food + spend */}
-      <WeeklyInsights logs={logs} expenses={expenses} foodLogs={foodLogs} />
+        <WeeklyInsights logs={logs} expenses={expenses} foodLogs={foodLogs} />
+      </div>
 
       {/* Body measurements */}
-      <section>
-        <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
-          <h2 className="section-title" style={{ margin: 0 }}>Body Measurements</h2>
-          <button onClick={openNewMetric} className="btn-secondary" style={{ padding: '8px 16px', minWidth: 'auto', fontSize: 12 }}>
-            + Measurement
-          </button>
-        </div>
+      <section className="flex flex-col">
+        <SectionHeader title="Measurements" action={{ label: '+ Add', onClick: openNewMetric }} />
         {metricLoading ? (
           <SkeletonLoader count={1} height="h-24" />
         ) : METRIC_KEYS.every(k => !latestByKey[k]) ? (
-          <Card style={{ padding: 20 }}>
-            <p className="text-muted-foreground text-sm text-center">
-              No measurements yet. Track waist, chest, hips, and body fat % to see progress beyond the scale.
+          <div className="py-6 text-center">
+            <p className="nb-hand text-[26px]">no measurements yet</p>
+            <p className="text-[14.5px] text-muted mt-1 max-w-[36ch] mx-auto">
+              Track waist, chest, hips and body fat to see progress beyond the scale.
             </p>
-          </Card>
+          </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-4 gap-2 py-3.5 border-b border-divider">
             {METRIC_KEYS.map(k => {
               const latest = latestByKey[k]
               return (
-                <Card key={k} style={{ padding: 16 }}>
-                  <p className="stat-label" style={{ fontSize: 10 }}>{METRIC_LABEL[k]}</p>
-                  <p className="text-foreground" style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
-                    {latest ? `${latest.value}${k === 'body_fat' ? '%' : '"'}` : '—'}
+                <div key={k} className="min-w-0">
+                  <p className="text-[12.5px] font-semibold text-muted truncate">{METRIC_NAME[k]}</p>
+                  <p className="nb-figure text-[26px] text-fg mt-1 tabular-nums">
+                    {latest ? latest.value : <span className="text-[20px] text-muted-2 font-bold">—</span>}
+                    {latest && <span className="text-[13px] tracking-normal font-bold text-muted ml-0.5">{k === 'body_fat' ? '%' : 'in'}</span>}
                   </p>
-                  {latest && <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 4 }}>{formatDate(latest.date)}</p>}
-                </Card>
+                  {latest && <p className="text-[12px] text-muted mt-1 truncate">{dayLabel(latest.date)}</p>}
+                </div>
               )
             })}
           </div>
         )}
         {metrics.length > 0 && (
-          <details className="mt-3">
-            <summary className="text-muted-foreground text-xs cursor-pointer" style={{ padding: '8px 0' }}>
-              {metrics.length} measurement{metrics.length === 1 ? '' : 's'} logged — view history
+          <details className="group">
+            <summary className="min-h-11 flex items-center gap-2 text-[15px] font-bold text-accent cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                className="motion-safe:transition-transform group-open:rotate-90">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+              History · {metrics.length} entr{metrics.length === 1 ? 'y' : 'ies'}
             </summary>
-            <div className="flex flex-col gap-2 mt-2">
+            <Group>
               {[...metrics].reverse().map(m => (
-                <Card key={m.id} onClick={() => openEditMetric(m)} className="cursor-pointer" style={{ padding: '12px 14px' }}>
-                  <div className="flex items-center justify-between" style={{ gap: 12 }}>
-                    <p className="text-xs text-muted-foreground">{formatDate(m.date)}</p>
-                    <p className="text-xs text-foreground">
-                      {METRIC_KEYS.filter(k => m[k] != null).map(k => `${METRIC_LABEL_SHORT[k]} ${m[k]}${k === 'body_fat' ? '%' : '"'}`).join(' · ')}
-                    </p>
-                  </div>
-                </Card>
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => openEditMetric(m)}
+                  aria-label={`Measurements on ${formatDate(m.date)}. Edit`}
+                  className="w-full min-h-[52px] flex items-center justify-between gap-3 py-3 text-left active:bg-card-2/60"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[15.5px] font-semibold text-fg">{formatDate(m.date)}</span>
+                    {m.note && <span className="block text-[13px] text-muted mt-0.5 truncate">{m.note}</span>}
+                  </span>
+                  <span className="shrink-0 text-right text-[14.5px] text-fg-2 tabular-nums">
+                    {METRIC_KEYS.filter(k => m[k] != null).map(k => `${METRIC_SHORT[k]} ${m[k]}${METRIC_UNIT[k]}`).join(' · ')}
+                  </span>
+                </button>
               ))}
-            </div>
+            </Group>
           </details>
         )}
       </section>
 
-      {/* Log history */}
-      <section>
-        <h2 className="section-title" style={{ marginBottom: 14 }}>Weight History</h2>
-        {logs.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-icon">⚖️</div>
-            <p className="empty-state-title">No weight entries yet</p>
-            <p className="empty-state-desc">Log your first weight to start seeing trends and pace.</p>
-            <button onClick={openNewLog} className="btn-primary" style={{ padding: '10px 20px', borderRadius: 20, minWidth: 'auto' }}>
-              Add first entry
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {[...logs].reverse().slice(0, 30).map(l => (
-              <Card key={l.id} onClick={() => openEditLog(l)} className="cursor-pointer" style={{ padding: '12px 16px' }}>
-                <div className="flex items-center justify-between" style={{ gap: 12 }}>
-                  <div>
-                    <p className="text-foreground font-semibold text-sm">{l.weight.toFixed(1)} lbs</p>
-                    <p className="text-muted-foreground text-xs mt-0.5">{formatDate(l.date)}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {l.mood != null && <span className="text-xs text-muted-foreground">mood {l.mood}/5</span>}
-                    {l.energy != null && <span className="text-xs text-muted-foreground">energy {l.energy}/5</span>}
-                    <svg className="card-chevron w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                    </svg>
-                  </div>
-                </div>
-              </Card>
-            ))}
-            {logs.length > 30 && <p className="text-xs text-muted-foreground text-center mt-2">Showing most recent 30 of {logs.length}</p>}
-          </div>
-        )}
-      </section>
-
-      {/* Weight entry modal */}
-      <Modal
+      {/* Weight entry sheet */}
+      <BottomSheet
         open={logModalOpen}
         onClose={() => { setLogModalOpen(false); setEditingLog(null) }}
-        title={editingLog ? 'Edit Entry' : 'Log Weight'}
+        title={editingLog ? 'Edit weigh-in' : 'Log weight'}
       >
-        <form onSubmit={handleSaveLog}>
-          <div className="form-group">
-            <label className="form-label">Date</label>
-            <input type="date" value={logForm.date} onChange={e => setLogForm(f => ({ ...f, date: e.target.value }))} className="form-input" required disabled={!!editingLog} />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Weight (lbs)</label>
-            <input type="number" inputMode="decimal" step="0.1" min="0" value={logForm.weight} onChange={e => setLogForm(f => ({ ...f, weight: e.target.value }))} className="form-input text-2xl font-bold text-center" required autoFocus placeholder="0.0" />
-          </div>
-          <div className="form-group">
-            <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <div>
-                <label className="form-label">Mood (1-5)</label>
-                <RatingPicker value={logForm.mood} onChange={v => setLogForm(f => ({ ...f, mood: v }))} />
-              </div>
-              <div>
-                <label className="form-label">Energy (1-5)</label>
-                <RatingPicker value={logForm.energy} onChange={v => setLogForm(f => ({ ...f, energy: v }))} />
-              </div>
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Note (optional)</label>
-            <input value={logForm.note} onChange={e => setLogForm(f => ({ ...f, note: e.target.value }))} className="form-input" placeholder="Anything to remember" />
-          </div>
+        <form onSubmit={handleSaveLog} className="flex flex-col gap-5">
+          <Field label="Weight (lb)" id="wl-weight">
+            <input id="wl-weight" type="number" inputMode="decimal" step="0.1" min="0" value={logForm.weight} onChange={e => setLogForm(f => ({ ...f, weight: e.target.value }))} className={`${LINE_INPUT} !text-[34px] font-extrabold tabular-nums`} required autoFocus placeholder="0.0" />
+          </Field>
+          <Field label="Date" id="wl-date">
+            <input id="wl-date" type="date" value={logForm.date} onChange={e => setLogForm(f => ({ ...f, date: e.target.value }))} className={`${LINE_INPUT} disabled:opacity-60`} required disabled={!!editingLog} />
+          </Field>
+          <RatingPicker id="wl-mood" label="Mood (1–5)" value={logForm.mood} onChange={v => setLogForm(f => ({ ...f, mood: v }))} />
+          <RatingPicker id="wl-energy" label="Energy (1–5)" value={logForm.energy} onChange={v => setLogForm(f => ({ ...f, energy: v }))} />
+          <Field label="Note (optional)" id="wl-note">
+            <input id="wl-note" value={logForm.note} onChange={e => setLogForm(f => ({ ...f, note: e.target.value }))} className={LINE_INPUT} placeholder="Anything to remember" />
+          </Field>
           <div className="flex gap-3">
             {editingLog && (
-              <button type="button" onClick={handleDeleteLog} className="btn-secondary flex-1" style={{ padding: '12px 24px', color: 'var(--destructive)', borderColor: 'var(--destructive)' }}>
-                Delete
-              </button>
+              <Button variant="secondary" onClick={handleDeleteLog} className="flex-1 !text-danger !border-danger">Delete</Button>
             )}
-            <button type="submit" className="btn-primary flex-1" style={{ padding: '12px 24px' }}>
-              {editingLog ? 'Save Changes' : 'Save Entry'}
-            </button>
+            <Button type="submit" className="flex-1">{editingLog ? 'Save changes' : 'Save'}</Button>
           </div>
         </form>
-      </Modal>
+      </BottomSheet>
 
-      {/* Body metric entry modal */}
-      <Modal
+      {/* Body measurement sheet */}
+      <BottomSheet
         open={metricModalOpen}
         onClose={() => { setMetricModalOpen(false); setEditingMetric(null) }}
-        title={editingMetric ? 'Edit Measurements' : 'Log Measurements'}
+        title={editingMetric ? 'Edit measurements' : 'Log measurements'}
       >
-        <form onSubmit={handleSaveMetric}>
-          <div className="form-group">
-            <label className="form-label">Date</label>
-            <input type="date" value={metricForm.date} onChange={e => setMetricForm(f => ({ ...f, date: e.target.value }))} className="form-input" required disabled={!!editingMetric} />
+        <form onSubmit={handleSaveMetric} className="flex flex-col gap-5">
+          <Field label="Date" id="bm-date">
+            <input id="bm-date" type="date" value={metricForm.date} onChange={e => setMetricForm(f => ({ ...f, date: e.target.value }))} className={`${LINE_INPUT} disabled:opacity-60`} required disabled={!!editingMetric} />
+          </Field>
+          <div className="grid grid-cols-2 gap-x-5 gap-y-5">
+            {METRIC_KEYS.map(k => (
+              <Field key={k} label={`${METRIC_NAME[k]} (${k === 'body_fat' ? '%' : 'in'})`} id={`bm-${k}`}>
+                <input id={`bm-${k}`} type="number" inputMode="decimal" step="0.1" value={metricForm[k]} onChange={e => setMetricForm(f => ({ ...f, [k]: e.target.value }))} className={`${LINE_INPUT} tabular-nums`} />
+              </Field>
+            ))}
           </div>
-          <div className="form-group">
-            <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <div>
-                <label className="form-label">Waist (in)</label>
-                <input type="number" inputMode="decimal" step="0.1" value={metricForm.waist} onChange={e => setMetricForm(f => ({ ...f, waist: e.target.value }))} className="form-input" />
-              </div>
-              <div>
-                <label className="form-label">Chest (in)</label>
-                <input type="number" inputMode="decimal" step="0.1" value={metricForm.chest} onChange={e => setMetricForm(f => ({ ...f, chest: e.target.value }))} className="form-input" />
-              </div>
-            </div>
-          </div>
-          <div className="form-group">
-            <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <div>
-                <label className="form-label">Hips (in)</label>
-                <input type="number" inputMode="decimal" step="0.1" value={metricForm.hips} onChange={e => setMetricForm(f => ({ ...f, hips: e.target.value }))} className="form-input" />
-              </div>
-              <div>
-                <label className="form-label">Body fat (%)</label>
-                <input type="number" inputMode="decimal" step="0.1" value={metricForm.body_fat} onChange={e => setMetricForm(f => ({ ...f, body_fat: e.target.value }))} className="form-input" />
-              </div>
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Note (optional)</label>
-            <input value={metricForm.note} onChange={e => setMetricForm(f => ({ ...f, note: e.target.value }))} className="form-input" />
-          </div>
+          <Field label="Note (optional)" id="bm-note">
+            <input id="bm-note" value={metricForm.note} onChange={e => setMetricForm(f => ({ ...f, note: e.target.value }))} className={LINE_INPUT} />
+          </Field>
           <div className="flex gap-3">
             {editingMetric && (
-              <button type="button" onClick={handleDeleteMetric} className="btn-secondary flex-1" style={{ padding: '12px 24px', color: 'var(--destructive)', borderColor: 'var(--destructive)' }}>
-                Delete
-              </button>
+              <Button variant="secondary" onClick={handleDeleteMetric} className="flex-1 !text-danger !border-danger">Delete</Button>
             )}
-            <button type="submit" className="btn-primary flex-1" style={{ padding: '12px 24px' }}>
-              {editingMetric ? 'Save Changes' : 'Save Measurements'}
-            </button>
+            <Button type="submit" className="flex-1">{editingMetric ? 'Save changes' : 'Save'}</Button>
           </div>
         </form>
-      </Modal>
+      </BottomSheet>
 
-      {/* Goal modal */}
-      <Modal open={goalModalOpen} onClose={() => setGoalModalOpen(false)} title="Body Goal">
-        <form onSubmit={handleSaveGoal}>
-          <div className="form-group">
-            <label className="form-label">Target Weight (lbs)</label>
-            <input type="number" inputMode="decimal" step="0.1" value={goalForm.target_weight} onChange={e => setGoalForm(f => ({ ...f, target_weight: e.target.value }))} className="form-input" required />
+      {/* Goal sheet */}
+      <BottomSheet open={goalModalOpen} onClose={() => setGoalModalOpen(false)} title="Body goal">
+        <form onSubmit={handleSaveGoal} className="flex flex-col gap-5">
+          <Field label="Target weight (lb)" id="bg-target">
+            <input id="bg-target" type="number" inputMode="decimal" step="0.1" value={goalForm.target_weight} onChange={e => setGoalForm(f => ({ ...f, target_weight: e.target.value }))} className={`${LINE_INPUT} !text-[28px] font-extrabold tabular-nums`} required />
+          </Field>
+          <Field label="Target date" id="bg-date">
+            <input id="bg-date" type="date" value={goalForm.target_date} onChange={e => setGoalForm(f => ({ ...f, target_date: e.target.value }))} className={LINE_INPUT} />
+          </Field>
+          <div className="grid grid-cols-2 gap-5">
+            <Field label="Height (ft)" id="bg-ft">
+              <input id="bg-ft" type="number" inputMode="numeric" value={goalForm.height_ft} onChange={e => setGoalForm(f => ({ ...f, height_ft: e.target.value }))} className={`${LINE_INPUT} tabular-nums`} />
+            </Field>
+            <Field label="Height (in)" id="bg-in">
+              <input id="bg-in" type="number" inputMode="numeric" value={goalForm.height_in} onChange={e => setGoalForm(f => ({ ...f, height_in: e.target.value }))} className={`${LINE_INPUT} tabular-nums`} />
+            </Field>
           </div>
-          <div className="form-group">
-            <label className="form-label">Target Date</label>
-            <input type="date" value={goalForm.target_date} onChange={e => setGoalForm(f => ({ ...f, target_date: e.target.value }))} className="form-input" />
-          </div>
-          <div className="form-row grid-cols-2">
-            <div className="form-group">
-              <label className="form-label">Height (ft)</label>
-              <input type="number" inputMode="numeric" value={goalForm.height_ft} onChange={e => setGoalForm(f => ({ ...f, height_ft: e.target.value }))} className="form-input" />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Height (in)</label>
-              <input type="number" inputMode="numeric" value={goalForm.height_in} onChange={e => setGoalForm(f => ({ ...f, height_in: e.target.value }))} className="form-input" />
-            </div>
-          </div>
-          <button type="submit" className="btn-primary w-full" style={{ padding: '12px 24px' }}>Save Goal</button>
+          <p className="text-[13.5px] text-muted -mt-1">Your rate and projected date come from your last 4 weeks of weigh-ins.</p>
+          <Button type="submit" full>Save goal</Button>
         </form>
-      </Modal>
+      </BottomSheet>
     </div>
   )
 }
 
-const METRIC_LABEL = {
-  waist: 'WAIST',
-  chest: 'CHEST',
-  hips: 'HIPS',
-  body_fat: 'BODY FAT',
-}
-const METRIC_LABEL_SHORT = { waist: 'waist', chest: 'chest', hips: 'hips', body_fat: 'BF' }
+// Inputs written on the page's line: no box, a pen underline.
+const LINE_INPUT = 'w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none'
 
-function StatusDot({ status }) {
+const METRIC_NAME = { waist: 'Waist', chest: 'Chest', hips: 'Hips', body_fat: 'Body fat' }
+const METRIC_SHORT = { waist: 'waist', chest: 'chest', hips: 'hips', body_fat: 'BF' }
+const METRIC_UNIT = { waist: ' in', chest: ' in', hips: ' in', body_fat: '%' }
+
+function Field({ label, id, children }) {
   return (
-    <span
-      aria-label={`Status: ${status}`}
-      style={{
-        width: 10,
-        height: 10,
-        borderRadius: '50%',
-        background: STATUS_COLOR[status] || STATUS_COLOR.unknown,
-        boxShadow: `0 0 0 4px ${STATUS_SOFT[status] || STATUS_SOFT.unknown}`,
-        display: 'inline-block',
-        flexShrink: 0,
-      }}
-    />
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="wi-label">{label}</label>
+      {children}
+    </div>
   )
 }
 
-function RatingPicker({ value, onChange }) {
+function PencilIcon() {
   return (
-    <div className="flex gap-1 mt-1">
-      {[1, 2, 3, 4, 5].map(n => {
-        const selected = String(value) === String(n)
-        return (
-          <button
-            type="button"
-            key={n}
-            onClick={() => onChange(selected ? '' : String(n))}
-            className="flex-1 rounded-lg border text-sm font-semibold transition-all"
-            style={{
-              padding: '10px 0',
-              borderColor: selected ? 'var(--primary)' : 'var(--border)',
-              background: selected ? 'var(--secondary)' : 'var(--card)',
-              color: selected ? 'var(--secondary-foreground)' : 'var(--muted-foreground)',
-            }}
-          >
-            {n}
-          </button>
-        )
-      })}
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="opacity-85">
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      <path d="M13.5 6.5l4 4" />
+    </svg>
+  )
+}
+
+/** Whole days from one 'YYYY-MM-DD' to another. */
+function daysApart(a, b) {
+  const da = parseDateLocal(a)
+  const db = parseDateLocal(b)
+  if (!da || !db) return 0
+  return Math.round((db - da) / 86400000)
+}
+
+/** "Feb 8", with the year when it's far off. */
+function dayLabel(iso) {
+  const d = parseDateLocal(iso)
+  if (!d) return ''
+  const far = Math.abs(d - new Date()) > 300 * 86400000
+  return d.toLocaleDateString('en-US', far ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })
+}
+
+/**
+ * The handwritten pace note under the chart, from computePace's own
+ * status and projected date. Sage = on track, mustard = a little behind,
+ * orange = off pace; the words say it too.
+ */
+function paceNote(pace, targetWeight, targetDate) {
+  if (!targetWeight || !pace) return null
+  if (typeof pace.label === 'string' && pace.label.startsWith('Goal reached')) {
+    return { text: `you've reached ${targetWeight}, nice work`, cls: 'text-sage' }
+  }
+  const when = pace.projectedDate ? dayLabel(pace.projectedDate) : null
+  const goalDay = targetDate ? dayLabel(targetDate) : null
+  if (pace.status === 'green' && when) return { text: `on this pace: ${targetWeight} by about ${when}`, cls: 'text-sage' }
+  if (pace.status === 'yellow' && when) {
+    return { text: `a little behind: ${targetWeight} by about ${when}${goalDay ? `, goal ${goalDay}` : ''}`, cls: 'text-mustard' }
+  }
+  if (pace.status === 'red') {
+    if (when) return { text: `off pace: ${targetWeight} by about ${when}${goalDay ? `, after your ${goalDay} goal` : ''}`, cls: 'text-accent' }
+    return { text: `off pace: the trend is moving away from ${targetWeight}`, cls: 'text-accent' }
+  }
+  return { text: 'a few more weigh-ins and a date shows up here', cls: 'text-pen-2' }
+}
+
+/**
+ * How a measurement moved over about a month: the latest value against the
+ * earliest one taken in the 31 days before it. Display only.
+ */
+function measurementChange(metrics, key) {
+  const withKey = metrics.filter(m => m[key] != null)
+  if (withKey.length < 2) return null
+  const last = withKey[withKey.length - 1]
+  const lastDay = parseDateLocal(last.date)
+  const from = new Date(lastDay)
+  from.setDate(from.getDate() - 31)
+  const base = withKey.find(m => m !== last && parseDateLocal(m.date) >= from)
+  if (!base) return null
+  return { diff: Number(last[key]) - Number(base[key]), since: base.date }
+}
+
+function RatingPicker({ id, label, value, onChange }) {
+  return (
+    <div role="group" aria-labelledby={id}>
+      <p id={id} className="wi-label mb-2">{label}</p>
+      <div className="flex gap-2">
+        {[1, 2, 3, 4, 5].map(n => {
+          const selected = String(value) === String(n)
+          return (
+            <button
+              type="button"
+              key={n}
+              onClick={() => onChange(selected ? '' : String(n))}
+              aria-pressed={selected}
+              className={`flex-1 h-11 rounded-[12px] border-[1.6px] border-pen text-[16px] font-bold tabular-nums ${selected ? '' : 'bg-card text-pen'}`}
+              style={selected ? { background: 'var(--nb-sage)', color: 'var(--nb-on-sage)', boxShadow: '2px 2px 0 var(--nb-pen)' } : undefined}
+            >
+              {n}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -598,35 +707,44 @@ function WeeklyInsights({ logs, expenses, foodLogs }) {
   if (rows.length === 0) return null
 
   return (
-    <section>
-      <h2 className="section-title" style={{ marginBottom: 14 }}>Weekly Insights</h2>
-      <div className="flex flex-col gap-2">
+    <section className="flex flex-col">
+      <SectionHeader title="Week by week" meta="last 4 weeks" />
+      <Group>
         {rows.map(r => (
-          <Card key={r.start} style={{ padding: '14px 16px' }}>
-            <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
-              <p className="font-semibold text-sm text-foreground">{r.label}</p>
-              <p className="text-xs text-muted-foreground">{formatDate(r.start)} – {formatDate(r.end)}</p>
+          <div key={r.start} className="py-3.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[16px] font-semibold text-fg">{r.label}</span>
+              <span className="text-[13px] text-muted tabular-nums whitespace-nowrap">{dayLabel(r.start)} – {dayLabel(r.end)}</span>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <InsightCell label="Avg weight" value={`${r.avgWeight.toFixed(1)} lbs`} delta={r.weightChange != null ? `${r.weightChange >= 0 ? '+' : ''}${r.weightChange.toFixed(1)}` : null} deltaColor={r.weightChange == null ? null : r.weightChange < 0 ? 'var(--success)' : 'var(--warning)'} />
-              <InsightCell label="Avg cals/day" value={r.avgCals != null ? Math.round(r.avgCals).toLocaleString() : '—'} sub={r.avgCals != null ? `${r.daysLogged} day${r.daysLogged === 1 ? '' : 's'} logged` : 'no food logs'} />
+            <div className="grid grid-cols-3 gap-3 mt-2.5">
+              <InsightCell
+                label="Avg weight"
+                value={`${r.avgWeight.toFixed(1)} lb`}
+                delta={r.weightChange != null ? `${r.weightChange < 0 ? '−' : '+'}${Math.abs(r.weightChange).toFixed(1)} lb` : null}
+                deltaCls={r.weightChange == null ? '' : r.weightChange < 0 ? 'text-sage' : 'text-mustard'}
+              />
+              <InsightCell
+                label="Kcal a day"
+                value={r.avgCals != null ? Math.round(r.avgCals).toLocaleString() : '—'}
+                sub={r.avgCals != null ? `${r.daysLogged} day${r.daysLogged === 1 ? '' : 's'} logged` : 'no food logs'}
+              />
               <InsightCell label="Eating out" value={formatCurrency(r.eatingOut)} />
             </div>
-          </Card>
+          </div>
         ))}
-      </div>
-      <p className="text-hint mt-3">Data side-by-side so you can spot your own patterns.</p>
+      </Group>
+      <p className="text-[13.5px] text-muted mt-2">Side by side, so you can spot your own patterns.</p>
     </section>
   )
 }
 
-function InsightCell({ label, value, delta, deltaColor, sub }) {
+function InsightCell({ label, value, delta, deltaCls, sub }) {
   return (
-    <div>
-      <p className="stat-label" style={{ fontSize: 9, marginBottom: 4 }}>{label}</p>
-      <p className="text-foreground font-semibold" style={{ fontSize: 14 }}>{value}</p>
-      {delta && <p style={{ fontSize: 11, color: deltaColor || 'var(--muted-foreground)', marginTop: 2 }}>{delta} lbs</p>}
-      {sub && <p className="text-muted-foreground" style={{ fontSize: 10, marginTop: 2 }}>{sub}</p>}
+    <div className="min-w-0">
+      <p className="text-[12.5px] font-semibold text-muted truncate">{label}</p>
+      <p className="text-[16px] font-bold text-fg tabular-nums mt-0.5 whitespace-nowrap">{value}</p>
+      {delta && <p className={`text-[12.5px] font-semibold tabular-nums mt-0.5 ${deltaCls}`}>{delta}</p>}
+      {sub && <p className="text-[12px] text-muted mt-0.5 leading-snug">{sub}</p>}
     </div>
   )
 }

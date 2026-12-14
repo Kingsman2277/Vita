@@ -4,25 +4,16 @@ import { useGoals } from '../hooks/useGoals'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { parseDateLocal } from '../lib/bodyAnalysis'
 import { filterByMonth } from '../lib/dateFilters'
+import { ColorCard } from './ui'
 
 /**
- * Shared live Body Goal progress card — used on Summary and Goals.
+ * Shared live Body Goal progress card — used on Summary (Wealth → Insights).
  * Pulls from useWeightLogs so the number shown is always the latest
  * logged weight, never the frozen `current_weight` on the goals row.
+ * A sage card (sage = health / on track): the weight printed, the month's
+ * weigh-ins as a pen line, and the pace in words. The rate is computePace's
+ * 4-week fit, the same number Health → Progress shows.
  */
-const STATUS_COLOR = {
-  green: 'var(--success)',
-  yellow: 'var(--warning)',
-  red: 'var(--danger)',
-  unknown: 'var(--muted-foreground)',
-}
-const STATUS_SOFT = {
-  green: 'var(--success-soft)',
-  yellow: 'var(--warning-soft)',
-  red: 'var(--danger-soft)',
-  unknown: 'var(--muted)',
-}
-
 export default function BodyGoalProgressCard({ anchorMonth } = {}) {
   const navigate = useNavigate()
   const { bodyGoal } = useGoals()
@@ -39,7 +30,6 @@ export default function BodyGoalProgressCard({ anchorMonth } = {}) {
     () => computePace({ target_weight: targetWeight, target_date: targetDate }),
     [computePace, targetWeight, targetDate]
   )
-  const weekWeightDelta = useMemo(() => computeWeekWeightDelta(weightLogs), [weightLogs])
 
   // Sparkline: the month the caller is viewing (Summary) or the current month (Goals).
   const monthWeights = useMemo(() => {
@@ -49,210 +39,119 @@ export default function BodyGoalProgressCard({ anchorMonth } = {}) {
     return filterByMonth(weightLogs, y, m, 'date')
   }, [weightLogs, anchorMonth])
 
-  const status = pace?.status || 'unknown'
   const showStale = staleDays != null && staleDays >= 3
 
   if (!bodyData && weightLogs.length === 0) return null
 
+  const slope = pace?.slopePerDay
+  const perWeek = slope != null ? Math.abs(slope * 7) : null
+  const rate = perWeek == null
+    ? null
+    : perWeek < 0.05
+      ? 'Holding steady · last 4 weeks'
+      : `${slope < 0 ? 'Down' : 'Up'} about ${perWeek.toFixed(1)} lb a week · last 4 weeks`
+  const toGo = targetWeight != null && currentWeight != null ? Math.abs(currentWeight - targetWeight) : null
+
   return (
-    <button
+    <ColorCard
+      as="button"
       type="button"
+      tone="sage"
+      tilt={-0.6}
+      tapeX="22%"
+      tapeTilt={-3}
       onClick={() => navigate('/body-goals')}
       aria-label={`Open Body Goals. Current ${currentWeight != null ? `${currentWeight.toFixed(1)} lbs` : 'not set'}${targetWeight ? `, target ${targetWeight} lbs` : ''}.`}
-      className="text-left transition-all hover:border-primary/40"
-      style={{
-        padding: 22,
-        borderRadius: 14,
-        border: '1px solid var(--border)',
-        background: 'var(--card)',
-        cursor: 'pointer',
-        fontFamily: 'inherit',
-        color: 'inherit',
-        width: '100%',
-      }}
     >
-      <div className="flex items-center justify-between" style={{ marginBottom: 12, gap: 12 }}>
-        <div className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
-          <span
-            aria-hidden="true"
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: '50%',
-              background: STATUS_COLOR[status],
-              boxShadow: `0 0 0 4px ${STATUS_SOFT[status]}`,
-              flexShrink: 0,
-            }}
-          />
-          <p className="stat-label" style={{ margin: 0 }}>Body Goal Progress</p>
-        </div>
-        <svg
-          className="card-chevron w-4 h-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={2}
-          stroke="currentColor"
-          aria-hidden="true"
-        >
+      <span className="flex items-center justify-between gap-3">
+        <span className="nb-kicker">Body goal</span>
+        <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
         </svg>
-      </div>
+      </span>
 
-      <div className="flex items-baseline" style={{ gap: 10, marginBottom: 12 }}>
-        <span
-          className="text-foreground"
-          style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1 }}
-        >
+      <span className="flex items-end justify-between gap-3 mt-1.5">
+        <span className="nb-figure text-[46px] tabular-nums">
           {currentWeight != null ? currentWeight.toFixed(1) : '—'}
+          {currentWeight != null && <span className="text-[18px] tracking-normal ml-1">lb</span>}
         </span>
-        {currentWeight != null && <span className="text-muted-foreground" style={{ fontSize: 12 }}>lbs</span>}
         {targetWeight && (
-          <span className="text-muted-foreground" style={{ fontSize: 12, marginLeft: 'auto' }}>
-            goal {targetWeight} lbs
+          <span className="text-right text-[14px] font-semibold leading-snug pb-1 tabular-nums">
+            {toGo != null && <span className="block text-[17px] font-extrabold">{toGo.toFixed(1)} lb to go</span>}
+            <span className="block opacity-90">
+              to {targetWeight}
+              {targetDate && ` by ${new Date(targetDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`}
+            </span>
           </span>
         )}
-      </div>
+      </span>
 
-      <Sparkline points={monthWeights.map(w => Number(w.weight))} targetWeight={targetWeight} />
+      {rate && <span className="block text-[14px] font-semibold mt-2">{rate}</span>}
 
-      <div
-        className="flex items-center justify-between"
-        style={{ gap: 10, marginTop: 14, flexWrap: 'wrap' }}
-      >
-        {weekWeightDelta != null ? (
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 500,
-              padding: '4px 10px',
-              borderRadius: 999,
-              background:
-                weekWeightDelta < 0
-                  ? 'var(--success-soft)'
-                  : weekWeightDelta > 0
-                  ? 'var(--warning-soft)'
-                  : 'var(--muted)',
-              color:
-                weekWeightDelta < 0
-                  ? 'var(--success)'
-                  : weekWeightDelta > 0
-                  ? 'var(--warning)'
-                  : 'var(--muted-foreground)',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {weekWeightDelta > 0 ? '+' : ''}
-            {weekWeightDelta.toFixed(1)} lbs vs last wk
-          </span>
-        ) : (
-          <span className="text-muted-foreground" style={{ fontSize: 11 }}>
-            Log weekly to see changes
-          </span>
-        )}
-        <span
-          className="text-muted-foreground"
-          style={{ fontSize: 11, textAlign: 'right', flex: 1, minWidth: 0 }}
-        >
-          {pace?.label || 'Set a target to track pace'}
-        </span>
-      </div>
+      <span className="block mt-3">
+        <Sparkline points={monthWeights.map(w => Number(w.weight))} targetWeight={targetWeight} />
+      </span>
+
+      <span className="block nb-hand text-[22px] text-inherit mt-2">
+        {paceWords(pace, targetWeight)}
+      </span>
 
       {showStale && (
-        <p style={{ fontSize: 11, color: 'var(--warning)', marginTop: 10, fontWeight: 500 }}>
-          ⏰ Last logged {staleDays} days ago
-        </p>
+        <span className="block text-[13.5px] font-bold mt-1.5">
+          Last logged {staleDays} days ago
+        </span>
       )}
-
-      {targetDate && (
-        <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 8 }}>
-          Target by{' '}
-          {new Date(targetDate + 'T00:00:00').toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })}
-        </p>
-      )}
-    </button>
+    </ColorCard>
   )
+}
+
+/** The pace in words, from computePace's status and projected date. */
+function paceWords(pace, targetWeight) {
+  if (!targetWeight) return 'set a target to track pace'
+  if (!pace) return ''
+  if (typeof pace.label === 'string' && pace.label.startsWith('Goal reached')) return `you've reached ${targetWeight}, nice work`
+  const d = pace.projectedDate ? parseDateLocal(pace.projectedDate) : null
+  const when = d
+    ? d.toLocaleDateString('en-US', Math.abs(d - new Date()) > 300 * 86400000 ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })
+    : null
+  if (pace.status === 'green' && when) return `on this pace: ${targetWeight} by about ${when}`
+  if (pace.status === 'yellow' && when) return `a little behind: about ${when}`
+  if (pace.status === 'red') return when ? `off pace: about ${when}, after the goal date` : 'off pace: the trend is moving away from it'
+  return 'a few more weigh-ins and a date shows up'
 }
 
 function Sparkline({ points, targetWeight }) {
   if (!points || points.length < 2) {
     return (
-      <div style={{ height: 36, fontSize: 11, color: 'var(--muted-foreground)' }}>
+      <span className="flex items-center text-[13px] font-medium opacity-90" style={{ height: 44 }}>
         Log two or more entries this month for a trend
-      </div>
+      </span>
     )
   }
-  const width = 220
-  const height = 36
+  const width = 300
+  const height = 44
   const min = Math.min(...points, targetWeight || Infinity)
   const max = Math.max(...points, targetWeight || -Infinity)
   const range = max - min || 1
   const step = width / (points.length - 1)
-  const y = v => height - ((v - min) / range) * (height - 6) - 3
+  const y = v => height - ((v - min) / range) * (height - 10) - 5
   const d = points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${(i * step).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
   const targetY = targetWeight ? y(targetWeight) : null
+  // The orange "latest" dot is HTML so it stays round however wide the card.
+  const lastTop = (y(points[points.length - 1]) / height) * 100
   return (
-    <svg
-      width="100%"
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      {targetY != null && (
-        <line
-          x1={0}
-          x2={width}
-          y1={targetY}
-          y2={targetY}
-          stroke="var(--warning)"
-          strokeWidth={1}
-          strokeDasharray="3 3"
-          opacity={0.6}
-        />
-      )}
-      <path
-        d={d}
-        fill="none"
-        stroke="var(--goal-body)"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <span className="relative block" style={{ height }}>
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" className="block overflow-visible">
+        {targetY != null && (
+          <line x1={0} x2={width} y1={targetY} y2={targetY} stroke="currentColor" strokeWidth={1.4} strokeDasharray="2 5" strokeLinecap="round" opacity={0.75} vectorEffect="non-scaling-stroke" />
+        )}
+        <path d={d} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span
+        aria-hidden="true"
+        className="absolute w-[10px] h-[10px] rounded-full -translate-x-1/2 -translate-y-1/2"
+        style={{ left: '100%', top: `${lastTop}%`, background: 'var(--wi-orange-fill)', border: '1.5px solid currentColor' }}
       />
-      {points.map((v, i) => (
-        <circle
-          key={i}
-          cx={i * step}
-          cy={y(v)}
-          r={i === points.length - 1 ? 3 : 1.5}
-          fill="var(--goal-body)"
-        />
-      ))}
-    </svg>
+    </span>
   )
-}
-
-function computeWeekWeightDelta(weightLogs) {
-  if (!weightLogs || weightLogs.length === 0) return null
-  const now = new Date()
-  now.setHours(0, 0, 0, 0)
-  const avg = (offsetStart, offsetEnd) => {
-    const end = new Date(now)
-    end.setDate(end.getDate() - offsetStart)
-    const start = new Date(now)
-    start.setDate(start.getDate() - offsetEnd)
-    const inRange = weightLogs.filter(w => {
-      const d = parseDateLocal(w.date)
-      return d && d >= start && d <= end
-    })
-    if (inRange.length === 0) return null
-    return inRange.reduce((s, w) => s + Number(w.weight), 0) / inRange.length
-  }
-  const thisWeek = avg(0, 6)
-  const lastWeek = avg(7, 13)
-  if (thisWeek == null || lastWeek == null) return null
-  return thisWeek - lastWeek
 }
