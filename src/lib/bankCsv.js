@@ -6,8 +6,11 @@
 //     Amount, or Debit + Credit, and so on). A few lines of account info above
 //     the header are fine.
 //   - without one (many Canadian banks): `date, description, debit, credit`
-//     with maybe a card number or balance after, or `date, description, amount`.
-//     The layout is worked out from the first rows.
+//     with maybe a card number or balance after, or `date, description, amount`
+//     (maybe with a balance after). The layout is worked out from the first rows.
+//
+// When the file has a running balance, each row gets `balance` and the file's
+// latest one is returned as `lastBalance`.
 
 // --- CSV --------------------------------------------------------------------
 
@@ -147,6 +150,7 @@ const AMOUNT_KEYS = ['amount', 'cad', 'usd', 'amount cad', 'amount usd', 'transa
 const DEBIT_CORES = ['debit', 'debits', 'withdrawal', 'withdrawals', 'money out', 'paid out', 'out']
 const CREDIT_CORES = ['credit', 'credits', 'deposit', 'deposits', 'money in', 'paid in', 'in']
 const TYPE_KEYS = ['type', 'transaction type', 'debit credit', 'credit debit', 'dr cr', 'cr dr', 'transaction']
+const BALANCE_CORES = ['balance', 'running balance', 'account balance', 'solde', 'nouveau solde']
 
 // First column whose name is in `names`, trying the names in order.
 function findCol(keys, names) {
@@ -182,6 +186,7 @@ function readHeader(cells) {
     debit,
     credit,
     type: findCol(keys, TYPE_KEYS),
+    balance: cores.findIndex(c => BALANCE_CORES.includes(c)),
   }
 }
 
@@ -214,12 +219,18 @@ function inferLayout(table) {
   // A blank column before a signed amount (an unused cheque number, say).
   if (b >= 0 && !col(a).some(isFilled) && hasNegative(b)) { a = b; b = next(a) }
 
-  const base = { header: false, date, desc: desc >= 0 ? [desc] : [], descAlt: [], type: -1 }
+  // A running balance: a number on most rows. A masked card number
+  // (4500********1234) isn't a number; a long run of digits is a card too.
+  const isBalance = i => i >= 0 && numeric(i) &&
+    share(i, s => Number.isFinite(parseAmount(s)) && !/^\d{12,}$/.test(s)) >= 0.5
+  const base = { header: false, date, desc: desc >= 0 ? [desc] : [], descAlt: [], type: -1, balance: -1 }
   if (b < 0) return { ...base, mode: 'signed', amounts: [a] }
   const both = sample.filter(r => isFilled(r[a]) && isFilled(r[b])).length
   // Two money columns both filled on most rows: amount then a running balance.
-  if (both > sample.length / 2 || (hasNegative(a) && !col(b).some(isFilled))) return { ...base, mode: 'signed', amounts: [a] }
-  return { ...base, mode: 'split', debit: a, credit: b }
+  if (both > sample.length / 2) return { ...base, mode: 'signed', amounts: [a], balance: isBalance(b) ? b : -1 }
+  if (hasNegative(a) && !col(b).some(isFilled)) return { ...base, mode: 'signed', amounts: [a] }
+  const c = next(b)
+  return { ...base, mode: 'split', debit: a, credit: b, balance: isBalance(c) ? c : -1 }
 }
 
 // An unquoted "Dec 4, 2026" arrives as two cells, "Dec 4" and " 2026": join them.
@@ -241,10 +252,39 @@ function formatLabel(layout, order) {
 
 // --- The file ---------------------------------------------------------------
 
-// Read a bank CSV file. Returns { rows, skipped, format }.
-//   rows     ready for money_transactions (add account_id, category)
-//   skipped  lines that looked like data but couldn't be read
-//   format   short description of the layout found, or null
+// The balance on the latest day in the file. Banks list rows newest-first or
+// oldest-first, so the order is worked out (from the dates, or else from how
+// the balance moves) and the row that came last in time wins.
+//   points  [{ day, balance, change }] in file order (change = signed amount)
+function latestBalance(points) {
+  if (!points.length) return null
+  let up = 0
+  let down = 0
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].day > points[i - 1].day) up++
+    else if (points[i].day < points[i - 1].day) down++
+  }
+  if (up === down) {
+    // Same day throughout: oldest-first means each balance = the one before + this row.
+    const step = (x, y, change) => cents(points[y].balance - points[x].balance) === cents(change)
+    for (let i = 1; i < points.length; i++) {
+      if (step(i - 1, i, points[i].change)) up++
+      if (step(i, i - 1, points[i - 1].change)) down++
+    }
+  }
+  const newestFirst = down > up
+  const top = points.reduce((m, p) => (p.day > m ? p.day : m), points[0].day)
+  const onTop = points.filter(p => p.day === top)
+  const p = newestFirst ? onTop[0] : onTop[onTop.length - 1]
+  return { amount: p.balance, day: p.day }
+}
+
+// Read a bank CSV file. Returns { rows, skipped, format, lastBalance }.
+//   rows         ready for money_transactions (add account_id, category; drop
+//                `balance`, which is set when the file has a running balance)
+//   skipped      lines that looked like data but couldn't be read
+//   format       short description of the layout found, or null
+//   lastBalance  { amount, day } from the file's running balance, or null
 // `flip` swaps in and out, for card exports that show charges as positive.
 export function readBankFile(text, { flip = false } = {}) {
   const table = parseCsv(text).map(joinSplitDates)
@@ -255,7 +295,7 @@ export function readBankFile(text, { flip = false } = {}) {
     if (layout) { first = i + 1; break }
   }
   if (!layout) layout = inferLayout(table)
-  if (!layout) return { rows: [], skipped: table.length, format: null }
+  if (!layout) return { rows: [], skipped: table.length, format: null, lastBalance: null }
 
   const data = table.slice(first)
   const cell = (r, i) => (i >= 0 ? (r[i] ?? '').trim() : '')
@@ -267,6 +307,7 @@ export function readBankFile(text, { flip = false } = {}) {
 
   const rows = []
   const seen = new Map()
+  const points = []
   let skipped = 0
   for (const r of data) {
     const day = parseDate(cell(r, layout.date), order)
@@ -288,6 +329,10 @@ export function readBankFile(text, { flip = false } = {}) {
         else if (/credit|^cr$|deposit/.test(t)) signed = Math.abs(signed)
       }
     }
+    const bal = layout.balance >= 0 ? parseAmount(cell(r, layout.balance)) : null
+    const balance = Number.isFinite(bal) ? bal : null
+    if (balance !== null) points.push({ day, balance, change: signed })
+
     const amountCents = cents(signed)
     if (!amountCents) continue
 
@@ -303,16 +348,18 @@ export function readBankFile(text, { flip = false } = {}) {
     seen.set(base, n + 1)
 
     const [y, m, dd] = day.split('-').map(Number)
-    rows.push({
+    const row = {
       occurred_at: new Date(y, m - 1, dd, 12).toISOString(),
       amount: amountCents / 100,
       direction,
       merchant,
       source: 'csv_import',
       source_ref: `csv:${base}:${n}`,
-    })
+    }
+    if (balance !== null) row.balance = balance
+    rows.push(row)
   }
-  return { rows, skipped, format: formatLabel(layout, order) }
+  return { rows, skipped, format: formatLabel(layout, order), lastBalance: latestBalance(points) }
 }
 
 // The local calendar day of a row, 'YYYY-MM-DD'.

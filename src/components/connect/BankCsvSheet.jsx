@@ -1,7 +1,12 @@
 // "Any bank (CSV file)": import transactions downloaded from a bank's website.
 // Contract: default export BankCsvSheet({ open, onClose, accounts, onImported })
-//   accounts    rows from money_accounts (to pick which account the file is for)
-//   onImported  called with { inserted } after rows are saved
+//   accounts    rows from money_accounts (to pick which account the file is for).
+//               With none, a small "New account" form makes one on import.
+//   onImported  called with { inserted, accountId } after rows are saved
+//
+// The balance step sets the account's starting balance to what the bank shows
+// today, from now on. Everything in the file is in the past, so it counts as
+// history and Vita's balance matches the bank's.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { BottomSheet, Button } from '../ui'
@@ -13,6 +18,26 @@ import { useConnections } from '../../hooks/useConnections'
 
 const CHUNK = 500
 const PREVIEW = 8
+const KINDS = [
+  { kind: 'chequing', label: 'Chequing' },
+  { kind: 'credit_card', label: 'Credit card' },
+]
+const inputClass = 'w-full bg-card-2 rounded-[12px] px-3.5 text-fg min-h-[44px]'
+
+// '2026-12-07' → 'Dec 7' (with the year when it isn't this year).
+function shortDay(day) {
+  const [y, m, d] = day.split('-').map(Number)
+  const opts = { month: 'short', day: 'numeric', ...(y !== new Date().getFullYear() && { year: 'numeric' }) }
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', opts)
+}
+
+// Typed text → a number with cents, '' → null, junk → NaN.
+function readMoney(text) {
+  const s = String(text).replace(/[$,\s]/g, '')
+  if (!s) return null
+  const n = Number(s)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN
+}
 
 export default function BankCsvSheet({ open, onClose, accounts = [], onImported }) {
   const { byProvider, markSynced } = useConnections()
@@ -21,12 +46,21 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
   const [flip, setFlip] = useState(false)
   const [accountId, setAccountId] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [newKind, setNewKind] = useState('chequing')
+  const [newName, setNewName] = useState(null) // null = use the kind's name
+  const [balanceText, setBalanceText] = useState('')
+  const [balanceEdited, setBalanceEdited] = useState(false)
   const inputRef = useRef(null)
+  const createdId = useRef(null) // a new account made by an import that then failed
 
   // Start fresh each time. With one account, it's the one; with more, ask.
   const accountKey = accounts.map(a => a.id).join(',')
   useEffect(() => {
-    if (!open) { setFileName(''); setText(''); setFlip(false); setSaving(false) }
+    if (!open) {
+      setFileName(''); setText(''); setFlip(false); setSaving(false)
+      setNewKind('chequing'); setNewName(null); setBalanceText(''); setBalanceEdited(false)
+      createdId.current = null
+    }
     setAccountId(accountKey && !accountKey.includes(',') ? accountKey : null)
   }, [open, accountKey])
 
@@ -40,6 +74,30 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
   const payCount = rows.filter(r => r.category === 'pay').length
   const needsAccount = accounts.length > 1 && !accountId
 
+  // No account yet: one is made on import.
+  const creating = accounts.length === 0
+  const kindLabel = KINDS.find(k => k.kind === newKind).label
+  const name = newName ?? kindLabel
+  const account = creating ? null : accounts.find(a => a.id === accountId) || null
+  const kind = creating ? newKind : account?.kind
+  const isCard = kind === 'credit_card'
+  const lastBalance = result?.lastBalance || null
+
+  // Prefill the balance from the file until the person types their own.
+  // Cards often show what's owed as a negative: owing is stored positive.
+  useEffect(() => {
+    if (balanceEdited) return
+    if (!lastBalance) { setBalanceText(''); return }
+    const v = isCard ? Math.abs(lastBalance.amount) : lastBalance.amount
+    setBalanceText(v.toFixed(2))
+  }, [lastBalance, isCard, balanceEdited])
+
+  const showBalance = rows.length > 0 && (creating || !!account)
+  const typed = readMoney(balanceText)
+  // A card's owing is stored positive, whichever way the person typed it.
+  const balance = isCard && typeof typed === 'number' && !Number.isNaN(typed) ? Math.abs(typed) : typed
+  const balanceBad = Number.isNaN(balance) || (creating && balance === null)
+
   const pick = async e => {
     const f = e.target.files?.[0]
     if (!f) return
@@ -47,6 +105,7 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
       setText(await f.text())
       setFileName(f.name)
       setFlip(false)
+      setBalanceEdited(false)
     } catch (err) {
       toast.error(err?.message || 'Could not read that file')
     }
@@ -56,10 +115,30 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
   const save = async () => {
     setSaving(true)
     try {
-      const account_id = accountId || null
+      // Rows dated today sit at noon; start the balance after the latest one
+      // so nothing in the file is counted on top of today's balance.
+      const latest = rows.reduce((m, r) => Math.max(m, new Date(r.occurred_at).getTime() + 1000), 0)
+      const starting_at = new Date(Math.max(Date.now(), latest)).toISOString()
+      const setBalance = balance !== null && !Number.isNaN(balance)
+
+      let account_id = accountId || null
+      if (creating) {
+        account_id = createdId.current
+        if (!account_id) {
+          const { data, error } = await supabase
+            .from('money_accounts')
+            .insert({ name: name.trim() || kindLabel, kind: newKind, starting_balance: balance, starting_at })
+            .select('id')
+            .single()
+          if (error) throw error
+          account_id = createdId.current = data.id
+        }
+      }
+
       let inserted = 0
       for (let i = 0; i < rows.length; i += CHUNK) {
-        const chunk = rows.slice(i, i + CHUNK).map(r => ({ ...r, account_id }))
+        // `balance` is only for this sheet: money_transactions has no such column.
+        const chunk = rows.slice(i, i + CHUNK).map(({ balance: _, ...r }) => ({ ...r, account_id }))
         const { data, error } = await supabase
           .from('money_transactions')
           .upsert(chunk, { onConflict: 'user_id,source_ref', ignoreDuplicates: true })
@@ -67,9 +146,21 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
         if (error) throw error
         inserted += data?.length || 0
       }
+      // A new account already has its balance. An existing one gets it now.
+      if (setBalance && account_id && !creating) {
+        const { error } = await supabase
+          .from('money_accounts')
+          .update({ starting_balance: balance, starting_at })
+          .eq('id', account_id)
+        if (error) throw error
+      }
+
       await markSynced('bank_csv')
-      toast.success(`Imported ${inserted} (${rows.length - inserted} already there)`)
-      onImported?.({ inserted })
+      const already = rows.length - inserted
+      const parts = [`Imported ${inserted}${already ? ` (${already} already there)` : ''}`]
+      if (setBalance) parts.push(`${isCard ? 'owing' : 'balance'} set to ${formatCurrency(balance)}`)
+      toast.success(parts.join(' · '))
+      onImported?.({ inserted, accountId: account_id })
       onClose()
     } catch (err) {
       toast.error(err?.message || 'Could not import')
@@ -115,7 +206,28 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
           </div>
         )}
         {accounts.length === 1 && <p className="text-sm text-fg-2">For {accounts[0].name || 'your account'}.</p>}
-        {accounts.length === 0 && <p className="text-sm text-muted">Add an account in Money hub to track its balance.</p>}
+        {creating && (
+          <div>
+            <p className="text-[13px] font-semibold text-fg-2">New account</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {KINDS.map(k => (
+                <button
+                  key={k.kind}
+                  type="button"
+                  aria-pressed={newKind === k.kind}
+                  onClick={() => setNewKind(k.kind)}
+                  className={`h-9 px-3 rounded-full text-[13px] font-semibold ${newKind === k.kind ? 'bg-accent-soft text-accent' : 'bg-card-2 text-fg-2'}`}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+            <label className="block mt-2">
+              <span className="sr-only">Account name</span>
+              <input className={inputClass} value={name} onChange={e => setNewName(e.target.value)} placeholder={kindLabel} maxLength={60} />
+            </label>
+          </div>
+        )}
 
         {result && rows.length === 0 && (
           <p className="text-sm text-muted">
@@ -155,6 +267,32 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
           </div>
         )}
 
+        {showBalance && (
+          <label className="block">
+            <span className="text-[13px] font-semibold text-fg-2">
+              {isCard ? 'Owing on this card today' : 'Balance on this account today'}
+              {!creating && <span className="font-normal text-muted"> (optional)</span>}
+            </span>
+            <input
+              className={`${inputClass} mt-1.5 text-lg font-bold tabular-nums`}
+              type="text"
+              inputMode="decimal"
+              value={balanceText}
+              onChange={e => { setBalanceText(e.target.value); setBalanceEdited(true) }}
+              placeholder="0.00"
+              aria-invalid={Number.isNaN(balance) || undefined}
+            />
+            <span className="block mt-1 text-xs text-muted">
+              {Number.isNaN(balance)
+                ? 'Type a number, like 1234.56.'
+                : lastBalance
+                  ? `From your file, as of ${shortDay(lastBalance.day)}. Change it if it has moved since.`
+                  : `Check your bank app and type today's ${isCard ? 'amount owing' : 'balance'} so Vita's matches.`}
+              {!creating && !Number.isNaN(balance) && ' Leave it empty to keep the balance as it is.'}
+            </span>
+          </label>
+        )}
+
         {result && (result.rows.length > 0 || flip) && (
           <label className="flex items-center gap-3 text-sm text-fg-2">
             <input type="checkbox" checked={flip} onChange={e => setFlip(e.target.checked)} />
@@ -162,8 +300,14 @@ export default function BankCsvSheet({ open, onClose, accounts = [], onImported 
           </label>
         )}
 
-        <Button full disabled={saving || rows.length === 0 || needsAccount} onClick={save}>
-          {saving ? 'Importing…' : needsAccount && rows.length ? 'Pick an account first' : rows.length ? `Import ${rows.length} transaction${rows.length === 1 ? '' : 's'}` : 'Import'}
+        <Button full disabled={saving || rows.length === 0 || needsAccount || balanceBad} onClick={save}>
+          {saving
+            ? 'Importing…'
+            : needsAccount && rows.length
+              ? 'Pick an account first'
+              : creating && rows.length && balance === null
+                ? `Type today's ${isCard ? 'amount owing' : 'balance'} first`
+                : rows.length ? `Import ${rows.length} transaction${rows.length === 1 ? '' : 's'}` : 'Import'}
         </Button>
       </div>
     </BottomSheet>

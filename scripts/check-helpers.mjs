@@ -207,7 +207,71 @@ check('bank csv: junk lines are counted as skipped', () => {
   const { rows, skipped } = readBankFile(file)
   assert.deepEqual(rows.map(r => [r.amount, r.direction]), [[12, 'out'], [8, 'in']])
   assert.equal(skipped, 3)
-  assert.deepEqual(readBankFile('hello\nworld\n'), { rows: [], skipped: 2, format: null })
+  assert.deepEqual(readBankFile('hello\nworld\n'), { rows: [], skipped: 2, format: null, lastBalance: null })
+})
+check('bank csv balance: header Balance column', () => {
+  const file = [
+    'Date,Description,Amount,Balance',
+    '2026-12-01,Opening Llama Co,-10.00,"1,490.00"',
+    '2026-12-03,Payroll Gizmo Inc,500.00,"1,990.00"',
+    '2026-12-04,Fern Grocers,-40.00,"1,950.00"',
+  ].join('\n')
+  const { rows, lastBalance, format } = readBankFile(file)
+  assert.equal(format, 'header: date/description/amount')
+  assert.deepEqual(rows.map(r => r.balance), [1490, 1990, 1950])
+  assert.deepEqual(lastBalance, { amount: 1950, day: '2026-12-04' })
+  const running = readBankFile('Date,Payee,Debit,Credit,Running Balance\n2026-12-02,Kiln Cafe,4.00,,96.00\n')
+  assert.deepEqual(running.lastBalance, { amount: 96, day: '2026-12-02' })
+  const solde = readBankFile('Date,Description,Amount,Solde ($)\n2026-12-02,Kiln Cafe,-4.00,96.00\n')
+  assert.deepEqual(solde.lastBalance, { amount: 96, day: '2026-12-02' })
+})
+check('bank csv balance: no header, debit/credit/balance', () => {
+  const file = [
+    '2026-12-01,ACORN BAKERY #12,4.50,,995.50',
+    '2026-12-02,PAYROLL WIDGETCO,,250.00,"1,245.50"',
+    '2026-12-03,BLUE OTTER TAXI,18.25,,"1,227.25"',
+  ].join('\n')
+  const { rows, lastBalance, format } = readBankFile(file)
+  assert.equal(format, 'no header: date/description/debit/credit')
+  assert.deepEqual(rows.map(r => [r.amount, r.direction, r.balance]), [[4.5, 'out', 995.5], [250, 'in', 1245.5], [18.25, 'out', 1227.25]])
+  assert.deepEqual(lastBalance, { amount: 1227.25, day: '2026-12-03' })
+  const signed = readBankFile('2026-12-01,Kiln Cafe,-4.00,96.00\n2026-12-02,Kiln Cafe,-4.00,92.00\n')
+  assert.equal(signed.format, 'no header: date/description/amount')
+  assert.deepEqual(signed.lastBalance, { amount: 92, day: '2026-12-02' })
+})
+check('bank csv balance: newest-first and oldest-first pick the right last row', () => {
+  const oldest = [
+    'Date,Description,Amount,Balance',
+    '2026-12-05,Moss Hardware,-20.00,480.00',
+    '2026-12-07,Kiln Cafe,-5.00,475.00',
+    '2026-12-07,Harbor Books,-15.00,460.00',
+  ].join('\n')
+  assert.deepEqual(readBankFile(oldest).lastBalance, { amount: 460, day: '2026-12-07' })
+  const newest = [
+    'Date,Description,Amount,Balance',
+    '2026-12-07,Harbor Books,-15.00,460.00',
+    '2026-12-07,Kiln Cafe,-5.00,475.00',
+    '2026-12-05,Moss Hardware,-20.00,480.00',
+  ].join('\n')
+  assert.deepEqual(readBankFile(newest).lastBalance, { amount: 460, day: '2026-12-07' })
+  // All on one day: the order comes from how the balance moves.
+  const sameDayNewest = 'Date,Description,Amount,Balance\n2026-12-07,Harbor Books,-15.00,460.00\n2026-12-07,Kiln Cafe,-5.00,475.00\n'
+  assert.deepEqual(readBankFile(sameDayNewest).lastBalance, { amount: 460, day: '2026-12-07' })
+  const sameDayOldest = 'Date,Description,Amount,Balance\n2026-12-07,Kiln Cafe,-5.00,475.00\n2026-12-07,Harbor Books,-15.00,460.00\n'
+  assert.deepEqual(readBankFile(sameDayOldest).lastBalance, { amount: 460, day: '2026-12-07' })
+})
+check('bank csv balance: masked or long card number is not a balance', () => {
+  const masked = readBankFile('2026-12-01,ACORN BAKERY,4.50,,4500********1234\n2026-12-02,PAYMENT,,250.00,4500********1234\n')
+  assert.equal(masked.lastBalance, null)
+  assert.equal('balance' in masked.rows[0], false)
+  const digits = readBankFile('2026-12-01,ACORN BAKERY,4.50,,4500123412341234\n2026-12-02,PAYMENT,,250.00,4500123412341234\n')
+  assert.equal(digits.lastBalance, null)
+})
+check('bank csv balance: no balance in the file → null', () => {
+  const plain = readBankFile('Date,Description,Amount\n2026-12-02,Kiln Cafe,-4\n')
+  assert.equal(plain.lastBalance, null)
+  assert.equal('balance' in plain.rows[0], false)
+  assert.equal(readBankFile('2026-12-05,"Pebble & Co, Toronto ON",9.99,\n').lastBalance, null)
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)
