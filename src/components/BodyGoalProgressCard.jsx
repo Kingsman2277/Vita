@@ -109,7 +109,7 @@ export default function BodyGoalProgressCard({ anchorMonth } = {}) {
 function paceWords(pace, targetWeight) {
   if (!targetWeight) return 'set a target to track pace'
   if (!pace) return ''
-  if (typeof pace.label === 'string' && pace.label.startsWith('Goal reached')) return `you've reached ${targetWeight}, nice work`
+  if (pace.reached) return `you've reached ${targetWeight}, nice work`
   const d = pace.projectedDate ? parseDateLocal(pace.projectedDate) : null
   const when = d
     ? d.toLocaleDateString('en-US', Math.abs(d - new Date()) > 300 * 86400000 ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })

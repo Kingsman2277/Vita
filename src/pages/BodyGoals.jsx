@@ -179,13 +179,13 @@ export default function BodyGoals() {
   const fullWindow = latest && logs.length > 1 && daysApart(logs[0].date, latest.date) >= RATE_WINDOW_DAYS - 1
   let rateLine = null
   if (currentWeight != null) {
-    if (slope == null) rateLine = targetWeight ? 'Log a few more weigh-ins to see your rate' : 'Set a goal to see your rate and a date'
+    if (slope == null) rateLine = 'Log a few more weigh-ins to see your rate'
     else if (perWeek < 0.05) rateLine = `Holding steady${fullWindow ? ' over 4 weeks' : ''} · under 0.1 lb a week`
     else if (fullWindow) rateLine = `${slope < 0 ? 'Down' : 'Up'} ${perWindow.toFixed(1)} lb in 4 weeks · about ${perWeek.toFixed(1)} lb a week`
     else rateLine = `${slope < 0 ? 'Down' : 'Up'} about ${perWeek.toFixed(1)} lb a week`
   }
   const note = paceNote(pace, targetWeight, target.target_date)
-  const reached = typeof pace.label === 'string' && pace.label.startsWith('Goal reached')
+  const reached = pace.reached
   const toGo = targetWeight != null && currentWeight != null ? Math.abs(currentWeight - targetWeight) : null
   const isToday = latest?.date === getToday()
 
@@ -585,7 +585,7 @@ function dayLabel(iso) {
  */
 function paceNote(pace, targetWeight, targetDate) {
   if (!targetWeight || !pace) return null
-  if (typeof pace.label === 'string' && pace.label.startsWith('Goal reached')) {
+  if (pace.reached) {
     return { text: `you've reached ${targetWeight}, nice work`, cls: 'text-sage' }
   }
   const when = pace.projectedDate ? dayLabel(pace.projectedDate) : null

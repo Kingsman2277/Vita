@@ -155,6 +155,29 @@ check('weight rate: one weigh-in in 4 weeks is not a trend', () => {
   assert.equal(pace.status, 'unknown')
 })
 
+check('weight rate: shown without a goal, same number as with one', () => {
+  const logs = [{ date: '2026-11-20', weight: 188 }, { date: '2026-12-04', weight: 186.5 }, { date: '2026-12-14', weight: 185 }]
+  const today = new Date(2026, 11, 14)
+  const none = computePace(logs, {}, today)
+  const blank = computePace(logs, { target_weight: null }, today)
+  const goal = computePace(logs, { target_weight: 178 }, today)
+  assert.equal(none.status, 'unknown')
+  assert.ok(none.slopePerDay < 0)
+  assert.equal(blank.status, 'unknown') // a cleared goal is not a goal of 0
+  assert.equal(none.slopePerDay, goal.slopePerDay)
+  assert.equal(goal.reached, false)
+})
+
+check('weight goal: reached is a flag, not a label', () => {
+  const pace = computePace([{ date: '2026-12-10', weight: 180 }, { date: '2026-12-14', weight: 177.5 }], { target_weight: 178 }, new Date(2026, 11, 14))
+  assert.equal(pace.reached, true)
+  assert.equal(pace.status, 'green')
+  const gain = computePace([{ date: '2026-12-10', weight: 150 }, { date: '2026-12-14', weight: 156 }], { target_weight: 155 }, new Date(2026, 11, 14))
+  assert.equal(gain.reached, true)
+  const notYet = computePace([{ date: '2026-12-10', weight: 186 }, { date: '2026-12-14', weight: 185 }], { target_weight: 178 }, new Date(2026, 11, 14))
+  assert.equal(notYet.reached, false)
+})
+
 check('spend curve: one point a day, this month only', () => {
   const pts = spendCurve([
     { date: '2026-12-01', amount: 100 }, { date: '2026-12-01', amount: 50 },

@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import toast from 'react-hot-toast'
-import { AppHeader, BottomSheet as Modal, Button, ColorCard, Group, HandBox, MonthPill, SectionHeader } from '../components/ui'
+import { AppHeader, BottomSheet as Modal, Button, ColorCard, Group, HandBox, MarkerBar, MonthPill, SectionHeader } from '../components/ui'
 import CameraModal from '../components/CameraModal'
 import MacroRing, { macroShares } from '../components/MacroRing'
 import SkeletonLoader from '../components/SkeletonLoader'
@@ -379,7 +379,7 @@ export default function Food() {
                       <span className="text-muted"> · {Math.round(share * 100)}% of kcal</span>
                     </span>
                   </div>
-                  <FillBar value={share} className="mt-2" />
+                  <MarkerBar value={share} tone="sage" className="mt-2" />
                 </div>
               ))}
             </Group>
@@ -600,28 +600,6 @@ function mealLabel(type) {
   return type ? type.charAt(0).toUpperCase() + type.slice(1) : ''
 }
 
-// The highlighter bar (the shared MarkerBar's look), with a sage that
-// stays readable on the dark page: at night it uses the page's lighter
-// sage, a little stronger, instead of the fixed light-mode tint. Past 1
-// the fill turns orange and stops at the end, as MarkerBar does.
-const FILL = {
-  sage: 'bg-[rgb(93_132_86/0.55)] dark:bg-sage/85',
-  mustard: 'bg-[rgb(226_180_69/0.62)]',
-  orange: 'bg-[rgb(217_98_43/0.75)]',
-}
-function FillBar({ value = 0, tone = 'sage', height = 14, className = '' }) {
-  const over = value > 1
-  const pct = Math.max(0, Math.min(1, value)) * 100
-  return (
-    <div aria-hidden="true" className={`relative rounded-[4px] border-[1.4px] border-dashed border-pen-soft ${className}`} style={{ height }}>
-      <i
-        className={`wi-fill-x absolute inset-y-0 left-0 rounded-[3px_6px_4px_2px] ${FILL[over ? 'orange' : tone]}`}
-        style={{ width: `${pct}%`, transform: 'skewX(-6deg)' }}
-      />
-    </div>
-  )
-}
-
 // Where the photo menu goes, in page coordinates: under the Photo button,
 // right-aligned to it, or above it when the button sits low on the screen
 // (the tab bar covers the bottom).
@@ -796,7 +774,7 @@ function MicronutrientsCard({ logs, label }) {
                       <span className="text-muted"> of {rda.toLocaleString()}{unit} {isLimit ? 'limit' : 'RDA'}</span>
                     </span>
                   </div>
-                  <FillBar value={isLimit ? ratio : Math.min(1, ratio)} tone={tone} height={10} className="mt-1.5" />
+                  <MarkerBar value={isLimit ? ratio : Math.min(1, ratio)} tone={tone} height={10} className="mt-1.5" />
                   {overLimit && <p className="nb-hand text-[19px] text-accent mt-1">over the limit</p>}
                 </div>
               )

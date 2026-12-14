@@ -48,6 +48,7 @@
   --nb-grid: rgb(70 110 200 / 0.12);
   --nb-margin: rgb(214 80 80 / 0.42);
   --nb-highlight: rgb(226 180 69 / 0.62); /* highlighter swipe */
+  --nb-marker-sage: rgb(93 132 86 / 0.55); /* MarkerBar sage fill */
   --nb-sticky: #ffe78f;                  /* bills */
   --nb-sticky-ink: #3b2f06;
   --nb-sticky-2: #fbd3c4;                /* money owed to you */
@@ -96,6 +97,7 @@
     --nb-grid: rgb(140 170 255 / 0.07);
     --nb-margin: rgb(240 110 110 / 0.3);
     --nb-highlight: rgb(226 180 69 / 0.28);
+    --nb-marker-sage: rgb(147 184 138 / 0.85); /* lighter sage reads on the dark page */
     --nb-sticky: #e9cf6e;
     --nb-sticky-ink: #2e2405;
     --nb-sticky-2: #e8b39f;

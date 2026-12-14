@@ -134,16 +134,41 @@ export function avgInWindow(logs, today, offsetDays, windowDays) {
  *     currentWeight: number | null,
  *     remaining: number | null,   // lbs from current → target (signed: loss is positive)
  *     onTrack: boolean,
+ *     reached: boolean,           // the goal weight has been hit
  *   }
+ *
+ * slopePerDay is the 4-week rate and is filled in even without a goal,
+ * so Progress and Vision can always show the same rate.
  *
  * Green  = projected date ≤ target date
  * Yellow = projected date within 14 days after target
  * Red    = >14 days late, or slope in wrong direction
  */
 export function computePace(logs, target, today = new Date()) {
+  const pace = paceAgainstGoal(logs, target, today)
+  return {
+    ...pace,
+    slopePerDay: pace.slopePerDay ?? rateSlope(logs),
+    reached: pace.reached === true,
+  }
+}
+
+/** The 4-week rate on its own (lb per day), or null with under 2 weigh-ins in the window. */
+export function rateSlope(logs) {
   const sorted = sortLogsAsc(logs)
   const latest = sorted[sorted.length - 1]
-  const targetWeight = Number(target?.target_weight)
+  if (!latest) return null
+  const windowStart = parseDateLocal(latest.date)
+  windowStart.setDate(windowStart.getDate() - (RATE_WINDOW_DAYS - 1))
+  const fit = linearFit(sorted.filter(p => parseDateLocal(p.date) >= windowStart))
+  return fit ? fit.slopePerDay : null
+}
+
+function paceAgainstGoal(logs, target, today) {
+  const sorted = sortLogsAsc(logs)
+  const latest = sorted[sorted.length - 1]
+  const rawTarget = target?.target_weight
+  const targetWeight = rawTarget == null || rawTarget === '' ? NaN : Number(rawTarget)
   const targetDate = parseDateLocal(target?.target_date)
 
   if (!latest || !isFinite(targetWeight)) {
@@ -170,8 +195,13 @@ export function computePace(logs, target, today = new Date()) {
   const fit = linearFit(fitWindow)
   const slope = fit ? fit.slopePerDay : null
 
-  // Already hit the goal.
-  if ((remaining <= 0 && targetWeight <= current) || Math.abs(remaining) < 0.05) {
+  // Already hit the goal. Which side "past the goal" is depends on where
+  // the person started: from above it's a loss goal, from below a gain goal.
+  // (Before, going past a loss goal read as "Gaining — off pace".)
+  const start = sorted[0].weight
+  const lossGoal = start > targetWeight
+  const passed = lossGoal ? current <= targetWeight : start < targetWeight && current >= targetWeight
+  if (passed || Math.abs(remaining) < 0.05) {
     return {
       status: 'green',
       label: 'Goal reached! 🎉',
@@ -180,6 +210,7 @@ export function computePace(logs, target, today = new Date()) {
       currentWeight: current,
       remaining,
       onTrack: true,
+      reached: true,
     }
   }
 
