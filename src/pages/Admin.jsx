@@ -7,6 +7,7 @@ import SkeletonLoader from '../components/SkeletonLoader'
 import {
   useIsAdmin, useAdminUsers, useAdminUserRecent,
   adminResetPassword, fetchUserFeatures, adminSetUserFeatures,
+  useAdminPausedMap, adminSetUserPaused,
 } from '../hooks/useAdmin'
 import { emailToUsername } from '../lib/supabase'
 import { FEATURE_CATALOG } from '../lib/features'
@@ -15,6 +16,8 @@ export default function Admin() {
   const navigate = useNavigate()
   const { isAdmin, loading: roleLoading } = useIsAdmin()
   const { users, loading: usersLoading, error: usersError, refetch } = useAdminUsers()
+  const { paused: pausedMap, refetch: refetchPaused } = useAdminPausedMap()
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [drillUserId, setDrillUserId] = useState(null)
 
@@ -81,6 +84,25 @@ export default function Admin() {
         </Card>
       )}
 
+      {users.length > 1 && (
+        <MaintenanceCard
+          others={users.slice(1)}
+          pausedMap={pausedMap}
+          busy={bulkBusy}
+          onSetAll={async (next) => {
+            setBulkBusy(true)
+            try {
+              for (const u of users.slice(1)) await adminSetUserPaused(u.id, next)
+              toast.success(next ? 'Other accounts paused' : 'Other accounts are back on')
+            } catch (err) {
+              toast.error(err.message || 'Could not update accounts')
+            }
+            await refetchPaused()
+            setBulkBusy(false)
+          }}
+        />
+      )}
+
       {/* Search */}
       <div>
         <input
@@ -120,6 +142,15 @@ export default function Admin() {
                         owner
                       </span>
                     )}
+                    {pausedMap[u.id] && (
+                      <span style={{
+                        fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                        background: 'var(--danger)', color: '#ffffff',
+                        textTransform: 'uppercase', letterSpacing: '0.08em',
+                      }}>
+                        paused
+                      </span>
+                    )}
                   </div>
                   <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 2, fontFamily: 'monospace' }}>
                     {u.email}
@@ -155,6 +186,15 @@ export default function Admin() {
       >
         {drillUserId && (
           <>
+            {drillUserId !== users[0]?.id && (
+              <div style={{ marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid var(--border)' }}>
+                <PausePanel
+                  userId={drillUserId}
+                  paused={!!pausedMap[drillUserId]}
+                  onChanged={refetchPaused}
+                />
+              </div>
+            )}
             <UserActivityPanel userId={drillUserId} />
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
               <FeatureTogglePanel
@@ -183,6 +223,72 @@ export default function Admin() {
           Supabase dashboard
         </a>.
       </p>
+    </div>
+  )
+}
+
+function MaintenanceCard({ others, pausedMap, busy, onSetAll }) {
+  const pausedCount = others.filter(u => pausedMap[u.id]).length
+  const allPaused = pausedCount === others.length
+  return (
+    <Card style={{ padding: 16 }}>
+      <div className="flex items-center justify-between" style={{ gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <p className="text-foreground" style={{ fontSize: 14, fontWeight: 600 }}>
+            Maintenance mode
+          </p>
+          <p className="text-muted-foreground" style={{ fontSize: 12, marginTop: 3, lineHeight: 1.4 }}>
+            {pausedCount === 0
+              ? 'Everyone can use the app.'
+              : `${pausedCount} of ${others.length} other ${others.length === 1 ? 'account sees' : 'accounts see'} the maintenance screen.`}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSetAll(!allPaused)}
+          disabled={busy}
+          className={allPaused ? 'btn-primary' : 'btn-secondary'}
+          style={{ padding: '8px 14px', minWidth: 'auto', fontSize: 12, flexShrink: 0, opacity: busy ? 0.5 : 1 }}
+        >
+          {busy ? 'Saving…' : allPaused ? 'Resume all' : 'Pause all others'}
+        </button>
+      </div>
+    </Card>
+  )
+}
+
+function PausePanel({ userId, paused, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      await adminSetUserPaused(userId, !paused)
+      toast.success(paused ? 'Account resumed' : 'Account paused')
+      await onChanged()
+    } catch (err) {
+      toast.error(err.message || 'Could not update account')
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="flex items-center justify-between" style={{ gap: 12 }}>
+      <div style={{ minWidth: 0 }}>
+        <p className="stat-label">Maintenance pause</p>
+        <p className="text-muted-foreground" style={{ fontSize: 12, marginTop: 4, lineHeight: 1.4 }}>
+          {paused
+            ? 'They see the maintenance screen instead of the app.'
+            : 'They can use the app normally.'}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={busy}
+        className={paused ? 'btn-primary' : 'btn-secondary'}
+        style={{ padding: '8px 14px', minWidth: 'auto', fontSize: 12, flexShrink: 0, opacity: busy ? 0.5 : 1 }}
+      >
+        {busy ? 'Saving…' : paused ? 'Resume' : 'Pause'}
+      </button>
     </div>
   )
 }

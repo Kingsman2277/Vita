@@ -5,6 +5,7 @@ import QuickAddSheet from './components/QuickAddSheet'
 import Sidebar from './components/Sidebar'
 import SkeletonLoader from './components/SkeletonLoader'
 import Login from './pages/Login'
+import Maintenance from './pages/Maintenance'
 
 // Routes are split so the first load does not carry every screen, its
 // charts and the camera. Login stays eager: it is the first paint for a
@@ -17,6 +18,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 const DevUI = lazy(() => import('./pages/DevUI'))
 import { LEGACY_REDIRECTS } from './lib/nav'
 import { useAuth } from './hooks/useAuth'
+import { usePauseStatus } from './hooks/usePauseStatus'
 
 function RouteFallback() {
   return (
@@ -27,12 +29,13 @@ function RouteFallback() {
 }
 
 export default function App() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, user, loading } = useAuth()
+  const { paused, loading: pauseLoading, recheck } = usePauseStatus(user?.id)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
 
   // While we resolve the persisted session, show a neutral shell instead
   // of flashing the login screen to already-signed-in users.
-  if (loading) {
+  if (loading || (isAuthenticated && pauseLoading)) {
     return (
       <div className="min-h-dvh bg-background text-foreground">
         <div className="page-container"><SkeletonLoader count={4} height="h-28" /></div>
@@ -41,6 +44,9 @@ export default function App() {
   }
 
   if (!isAuthenticated) return <Login />
+
+  // The admin can pause other accounts while the app is being reworked.
+  if (paused) return <Maintenance onRecheck={recheck} />
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
