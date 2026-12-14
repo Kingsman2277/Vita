@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Scribble } from './Notebook'
 
 // Notebook page header (redesign D × C).
@@ -16,7 +17,9 @@ export default function AppHeader({ title, warm, caption, avatarInitial, onAvata
   useEffect(() => {
     const el = titleRef.current
     if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), {
+    // Only once the title has gone above the top edge, not while it is
+    // still below the fold or settling in.
+    const io = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting && entry.boundingClientRect.top < 0), {
       rootMargin: '-8px 0px 0px 0px',
     })
     io.observe(el)
@@ -27,9 +30,11 @@ export default function AppHeader({ title, warm, caption, avatarInitial, onAvata
 
   return (
     <>
-      <div
+      {/* Portalled: the page's settle-in animation styles its direct
+          children, which would pin this bar visible and move it. */}
+      {typeof document !== 'undefined' && createPortal(<div
         aria-hidden={!compact}
-        className={`fixed inset-x-0 top-0 z-30 md:left-64 bg-frost border-b-2 border-pen motion-safe:transition-[opacity,transform] motion-safe:duration-200 ${
+        className={`fixed inset-x-0 top-0 z-30 md:left-64 bg-bg border-b-2 border-pen motion-safe:transition-[opacity,transform] motion-safe:duration-200 ${
           compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
         style={{
@@ -37,7 +42,7 @@ export default function AppHeader({ title, warm, caption, avatarInitial, onAvata
         }}
       >
         <p className="h-12 grid place-items-center nb-hand text-[26px] truncate px-16">{full}</p>
-      </div>
+      </div>, document.body)}
 
       <header className={`flex items-start justify-between gap-3 ${className}`}>
         <div className="min-w-0">

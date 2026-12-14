@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import Card from '../components/Card'
-import { AppHeader, Button, MonthPill, ProgressBar, StatTile } from '../components/ui'
+import { AppHeader, ColorCard, Group, MarkerBar, MonthPill, SectionHeader } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import BodyGoalProgressCard from '../components/BodyGoalProgressCard'
 import { useExpenses } from '../hooks/useExpenses'
@@ -58,14 +57,13 @@ export default function Summary() {
 
   if (loading) return <div className="page-container"><SkeletonLoader count={5} height="h-36" /></div>
 
+  const finMonthly = finData ? finData.savings_target / finData.timeline_months : 0
+
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-    >
-      <AppHeader
-        title="Insights"
-        right={
+    <div className="page-container">
+      <div>
+        <AppHeader caption="Wealth" title="Insights" />
+        <div className="mt-4 flex">
           <MonthPill
             label={label}
             isCurrentMonth={isCurrentMonth}
@@ -73,48 +71,63 @@ export default function Summary() {
             onNext={goToNext}
             onToday={goToCurrentMonth}
           />
-        }
-      />
+        </div>
+      </div>
 
-      {/* Spending — bars rather than the old multi-colour donut, so the
-          breakdown reads in one orange ramp (§4.1, §6.5). */}
-      <Card>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Spending breakdown</p>
-        <p className="text-[34px] font-bold tracking-[-0.02em] text-fg tabular-nums leading-none mt-2">
-          {formatCurrency(monthTotal)}
-        </p>
-        {/* Same predicate as monthTotal above — including reimbursable
-            rows here made the percentages add up to 158%. */}
-        <CategoryBreakdown expenses={monthExpenses.filter(e => !e.is_recurring)} total={monthTotal} />
-      </Card>
+      {/* The month's spending on the orange card (money going out), with
+          calories in sage and the savings goal in mustard beside it. */}
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-5">
+        <ColorCard tone="orange" tilt={-1}>
+          <p className="nb-kicker">{isCurrentMonth ? 'Spent this month' : `Spent in ${label}`}</p>
+          <p className="nb-figure text-[56px] mt-1.5"><Amount value={monthTotal} /></p>
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            {discretionary > 0 && (
+              <span className="nb-chip">
+                {overBudget
+                  ? `Over by ${formatCurrency(monthTotal - discretionary)} · budget ${formatCurrency(discretionary)}`
+                  : `${pctOfBudget.toFixed(0)}% of ${formatCurrency(discretionary)} to spend`}
+              </span>
+            )}
+            <span className="text-[14px] font-semibold opacity-90">
+              {monthExpenses.length} transaction{monthExpenses.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+          {overBudget && (
+            <p className="nb-hand text-[21px] mt-3" style={{ color: 'inherit' }}>past the line this month, ease off a little</p>
+          )}
+        </ColorCard>
 
-      {/* At-a-glance stats */}
-      <section className="summary-stat-grid">
-        <Card>
-          <p className="stat-label">Avg Daily Calories</p>
-          <p className="stat-value" style={{ marginTop: 10 }}>{avgCalories.toLocaleString()}</p>
-          <p className="text-muted-foreground" style={{ fontSize: 13, marginTop: 6 }}>
-            {daysWithLogs} day{daysWithLogs !== 1 ? 's' : ''} logged
-          </p>
-          {calorieTrend && (
-            <p style={{ fontSize: 12, marginTop: 8, color: calorieTrend.color, fontWeight: 500 }}>
-              {calorieTrend.arrow} {Math.abs(calorieTrend.delta).toLocaleString()} cal/day vs last week
+        <div className={`grid gap-3 md:grid-cols-1 md:gap-4 ${finData ? 'grid-cols-2' : ''}`}>
+          <ColorCard tone="sage" tilt={1.2} tapeX="30%" tapeTilt={3.6} className="!p-4">
+            <p className="text-[12px] font-bold truncate">Avg daily calories</p>
+            <p className="nb-figure text-[32px] mt-1.5">{avgCalories.toLocaleString()}</p>
+            <p className="text-[13px] font-medium mt-1 truncate">
+              {daysWithLogs} day{daysWithLogs !== 1 ? 's' : ''} logged
             </p>
+            {calorieTrend && (
+              <p className="text-[12px] font-bold mt-2 leading-snug opacity-90">
+                {calorieTrend.arrow} {Math.abs(calorieTrend.delta).toLocaleString()} cal/day vs last week
+              </p>
+            )}
+          </ColorCard>
+
+          {finData && (
+            <ColorCard tone="mustard" tilt={-1.4} tapeX="70%" tapeTilt={-4.2} className="!p-4">
+              <p className="text-[12px] font-bold truncate">Financial goal</p>
+              <p className="nb-figure text-[32px] mt-1.5">
+                {wholeDollars(finMonthly)}<span className="text-[16px] tracking-normal">/mo</span>
+              </p>
+              <p className="text-[13px] font-medium mt-1">
+                to save {wholeDollars(finData.savings_target)} in {finData.timeline_months} month{finData.timeline_months !== 1 ? 's' : ''}
+              </p>
+            </ColorCard>
           )}
-        </Card>
-        <Card>
-          <p className="stat-label">Total Expenses</p>
-          <p className="stat-value" style={{ marginTop: 10 }}>{monthExpenses.length}</p>
-          <p className="text-muted-foreground" style={{ fontSize: 13, marginTop: 6 }}>transactions</p>
-          {discretionary > 0 && (
-            <p style={{ fontSize: 12, marginTop: 8, color: overBudget ? 'var(--danger)' : 'var(--muted-foreground)', fontWeight: overBudget ? 600 : 400 }}>
-              {overBudget
-                ? `⚠️ Over budget — ${formatCurrency(monthTotal - discretionary)} past ${formatCurrency(discretionary)}`
-                : `${pctOfBudget.toFixed(0)}% of ${formatCurrency(discretionary)} discretionary`}
-            </p>
-          )}
-        </Card>
-      </section>
+        </div>
+      </div>
+
+      {/* Same predicate as monthTotal above — including reimbursable
+          rows here made the percentages add up to 158%. */}
+      <CategoryBreakdown expenses={monthExpenses.filter(e => !e.is_recurring)} total={monthTotal} />
 
       {/* Workout */}
       <WorkoutSummaryCard
@@ -123,62 +136,84 @@ export default function Summary() {
         onOpen={() => navigate('/workout')}
       />
 
-      {/* Goals */}
-      {(hasBodyCard || finData) && (
+      {/* Goals — the savings goal sits on the mustard tile above. */}
+      {hasBodyCard && (
         <section>
-          <h2 className="section-title" style={{ marginBottom: 14 }}>Goals</h2>
-          <div className="summary-goal-grid">
-            {hasBodyCard && (
-              <BodyGoalProgressCard anchorMonth={selectedMonth} />
-            )}
-
-            {finData && (
-              <Card>
-                <p className="stat-label" style={{ marginBottom: 14 }}>Financial Goal</p>
-                <p className="text-sm text-foreground" style={{ lineHeight: 1.5 }}>
-                  Save <span className="font-bold text-primary">{formatCurrency(finData.savings_target)}</span> in {finData.timeline_months} month{finData.timeline_months !== 1 ? 's' : ''}
-                </p>
-                <p className="text-muted-foreground" style={{ fontSize: 12, marginTop: 8 }}>
-                  {formatCurrency(finData.savings_target / finData.timeline_months)}/month needed
-                </p>
-              </Card>
-            )}
+          <SectionHeader plain title="Goals" />
+          <div className="mt-2">
+            <BodyGoalProgressCard anchorMonth={selectedMonth} />
           </div>
         </section>
       )}
 
       {!bodyData && !finData && (
-        <div className="empty-state">
-          <div className="empty-state-icon">🎯</div>
-          <p className="empty-state-title">No goals set yet</p>
-          <p className="empty-state-desc">Set body and financial goals to track your progress here</p>
+        <div className="rounded-[18px] border-[1.6px] border-dashed border-pen-soft px-5 py-6 text-center">
+          <p className="nb-hand text-[28px]">No goals set yet</p>
+          <p className="text-[15px] text-muted mt-1">Set body and financial goals to track your progress here</p>
         </div>
       )}
 
       {/* Export section */}
       {(monthExpenses.length > 0 || monthLogs.length > 0) && (
         <section>
-          <h2 className="section-title" style={{ marginBottom: 14 }}>Export Data</h2>
-          <Card>
-            <p className="text-muted-foreground" style={{ fontSize: 13, marginBottom: 16 }}>
-              Download {label} data as CSV files
-            </p>
-            <div className="flex flex-wrap" style={{ gap: 10 }}>
-              {monthExpenses.length > 0 && (
-                <Button variant="secondary" size="md" onClick={() => exportExpensesCSV(monthExpenses, label)}>
-                  📊 Export expenses ({monthExpenses.length})
-                </Button>
-              )}
-              {monthLogs.length > 0 && (
-                <Button variant="secondary" size="md" onClick={() => exportFoodLogsCSV(monthLogs, label)}>
-                  🥗 Export food log ({monthLogs.length})
-                </Button>
-              )}
-            </div>
-          </Card>
+          <SectionHeader title="Export data" meta={`${label} · CSV`} />
+          <Group>
+            {monthExpenses.length > 0 && (
+              <ExportRow
+                key="expenses"
+                title="Export expenses"
+                count={monthExpenses.length}
+                noun="expense"
+                onClick={() => exportExpensesCSV(monthExpenses, label)}
+              />
+            )}
+            {monthLogs.length > 0 && (
+              <ExportRow
+                key="food"
+                title="Export food log"
+                count={monthLogs.length}
+                noun="meal"
+                onClick={() => exportFoodLogsCSV(monthLogs, label)}
+              />
+            )}
+          </Group>
         </section>
       )}
     </div>
+  )
+}
+
+// "$2,556.13": the cents step back on the big figure.
+function Amount({ value }) {
+  const [whole, cents] = formatCurrency(value).split('.')
+  return <>{whole}{cents != null && <span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span>}</>
+}
+
+// "$1,250" for goal figures: the cents add nothing to a monthly target.
+function wholeDollars(value) {
+  return formatCurrency(value).replace(/\.00$/, '')
+}
+
+// One CSV download on the ruled lines.
+function ExportRow({ title, count, noun, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${title} (${count}) as CSV`}
+      className="w-full min-h-[56px] flex items-center gap-3 py-3 text-left active:bg-card-2/60"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-medium text-fg truncate">{title}</span>
+        <span className="block mt-0.5 text-[14px] text-muted tabular-nums">{count} {noun}{count !== 1 ? 's' : ''}</span>
+      </span>
+      <span className="shrink-0 inline-flex items-center gap-1.5 text-[15px] font-bold text-pen">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 4v12M6 11l6 6 6-6M5 20h14" />
+        </svg>
+        CSV
+      </span>
+    </button>
   )
 }
 
@@ -237,71 +272,48 @@ function WorkoutSummaryCard({ streak, monthStats, onOpen }) {
   // Hide the card entirely if no workouts have ever been logged.
   if (activeDays === 0 && streak === 0) return null
 
+  const stats = [
+    { value: workoutsCompleted, label: 'workouts done' },
+    { value: exercisesCompleted, label: 'exercises' },
+    { value: <><span aria-hidden="true">🔥 </span>{streak}</>, label: 'day streak' },
+  ]
+
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label="Open Workout"
-      className="text-left transition-all hover:border-primary/40"
-      style={{
-        padding: 22,
-        borderRadius: 14,
-        border: '1px solid var(--border)',
-        background: 'var(--card)',
-        cursor: 'pointer',
-        fontFamily: 'inherit',
-        color: 'inherit',
-        width: '100%',
-      }}
-    >
-      <div className="flex items-center justify-between" style={{ marginBottom: 14, gap: 12 }}>
-        <p className="stat-label" style={{ margin: 0 }}>Workout</p>
-        <svg
-          className="card-chevron w-4 h-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={2}
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-        </svg>
-      </div>
-
-      <div className="grid grid-cols-3 gap-3" style={{ marginBottom: 12 }}>
-        <div>
-          <p className="text-foreground" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1 }}>
-            {workoutsCompleted}
-          </p>
-          <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 6 }}>workouts done</p>
-        </div>
-        <div>
-          <p className="text-foreground" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1 }}>
-            {exercisesCompleted}
-          </p>
-          <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 6 }}>exercises</p>
-        </div>
-        <div>
-          <p className="text-foreground" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1 }}>
-            🔥 {streak}
-          </p>
-          <p className="text-muted-foreground" style={{ fontSize: 11, marginTop: 6 }}>day streak</p>
-        </div>
-      </div>
-
-      {topMuscleGroup && (
-        <p className="text-muted-foreground" style={{ fontSize: 12 }}>
-          Most trained: <span className="text-foreground" style={{ fontWeight: 600 }}>{MUSCLE_LABEL[topMuscleGroup] || topMuscleGroup}</span>
-        </p>
-      )}
-    </button>
+    <section>
+      <SectionHeader title="Workout" />
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label="Open Workout"
+        className="w-full text-left py-3.5 border-b border-divider active:bg-card-2/60"
+      >
+        <span className="flex items-center gap-3">
+          <span className="grid grid-cols-3 gap-3 flex-1 min-w-0">
+            {stats.map(s => (
+              <span key={s.label} className="block min-w-0">
+                <span className="block nb-figure text-[34px] text-fg tabular-nums">{s.value}</span>
+                <span className="block text-[13px] text-muted mt-1 truncate">{s.label}</span>
+              </span>
+            ))}
+          </span>
+          <svg className="w-5 h-5 shrink-0 text-pen" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+          </svg>
+        </span>
+        {topMuscleGroup && (
+          <span className="block text-[14px] text-muted mt-3">
+            Most trained: <span className="text-fg font-semibold">{MUSCLE_LABEL[topMuscleGroup] || topMuscleGroup}</span>
+          </span>
+        )}
+      </button>
+    </section>
   )
 }
 
 /**
- * Per-category spend as horizontal bars in one orange ramp. Replaces the
- * old six-colour donut: the palette keeps module colours out of charts
- * (§4.1), and bars carry the figures without a legend.
+ * Per-category spend on the ruled lines, each with an orange highlighter
+ * bar for its share of the month (orange = money going out). Replaces the
+ * old six-colour donut; bars carry the figures without a legend.
  */
 function CategoryBreakdown({ expenses, total }) {
   const rows = useMemo(() => {
@@ -319,26 +331,49 @@ function CategoryBreakdown({ expenses, total }) {
       .sort((a, b) => b.amount - a.amount)
   }, [expenses])
 
+  const header = <SectionHeader title="By category" meta={rows.length > 0 ? `${rows.length} categor${rows.length === 1 ? 'y' : 'ies'}` : undefined} />
+
   if (rows.length === 0) {
-    return <p className="text-[13px] text-muted mt-3">No expenses this month.</p>
+    return (
+      <section>
+        {header}
+        <p className="nb-hand text-[22px] mt-3">No expenses this month.</p>
+      </section>
+    )
   }
 
+  const pct = amount => (total > 0 ? Math.round((amount / total) * 100) : 0)
+  // A short pen note on the biggest slice when it dominates the month.
+  const bigShare = rows.length > 1 && pct(rows[0].amount) >= 40
+
   return (
-    <div className="flex flex-col gap-3 mt-4">
-      {rows.map(row => (
-        <div key={row.category}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[14px] text-fg truncate">
-              <span aria-hidden="true">{getCategoryEmoji(row.category)}</span> {row.label}
-            </p>
-            <p className="text-[14px] font-semibold text-fg tabular-nums shrink-0">
-              {formatCurrency(row.amount)}
-              <span className="text-muted font-normal"> · {total > 0 ? Math.round((row.amount / total) * 100) : 0}%</span>
-            </p>
+    <section>
+      {header}
+      <Group>
+        {rows.map((row, i) => (
+          <div key={row.category} className="py-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="min-w-0 flex items-baseline gap-2">
+                <span className="text-[16px] font-medium text-fg truncate">
+                  <span aria-hidden="true">{getCategoryEmoji(row.category)}</span> {capitalise(row.label)}
+                </span>
+                {i === 0 && bigShare && (
+                  <span className="nb-hand text-[19px] shrink-0" style={{ color: 'var(--wi-orange)' }}>the big one</span>
+                )}
+              </p>
+              <p className="text-[16px] font-bold text-fg tabular-nums shrink-0">
+                {formatCurrency(row.amount)}
+                <span className="text-muted font-normal text-[14px]"> · {pct(row.amount)}%</span>
+              </p>
+            </div>
+            <MarkerBar value={total > 0 ? row.amount / total : 0} tone="orange" height={12} className="mt-2" />
           </div>
-          <ProgressBar value={row.amount} max={total || 1} className="mt-1.5" />
-        </div>
-      ))}
-    </div>
+        ))}
+      </Group>
+    </section>
   )
+}
+
+function capitalise(text) {
+  return typeof text === 'string' && text ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }

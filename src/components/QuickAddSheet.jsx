@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AmountKeypad, BottomSheet, Button, HandBox, Scribble } from './ui'
+import { AmountKeypad, BottomSheet, HandBox } from './ui'
+import { useAuth } from '../hooks/useAuth'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
 import { useWeightLogs } from '../hooks/useWeightLogs'
@@ -31,9 +32,10 @@ function typeForPath(pathname) {
   return null
 }
 
+// What kind of slip: four stamps across the top of the receipt.
 function TypeTiles({ types, value, onChange }) {
   return (
-    <div className="grid gap-2 mb-5" style={{ gridTemplateColumns: `repeat(${types.length}, minmax(0, 1fr))` }}>
+    <div className="grid gap-2 mb-1" style={{ gridTemplateColumns: `repeat(${types.length}, minmax(0, 1fr))` }}>
       {types.map(t => {
         const active = t.value === value
         return (
@@ -42,12 +44,9 @@ function TypeTiles({ types, value, onChange }) {
             type="button"
             onClick={() => onChange(t.value)}
             aria-pressed={active}
-            className={`h-[66px] rounded-[14px] flex flex-col items-center justify-center gap-1 text-[14px] transition-colors ${
-              active ? 'nb-outline text-white font-bold' : 'bg-card text-pen font-semibold border-[1.6px] border-pen'
-            }`}
-            style={active ? { background: t.value === 'expense' ? 'var(--nb-orange)' : 'var(--nb-sage)' } : undefined}
+            className="rc-chip h-[54px] flex flex-col items-center justify-center gap-0.5 !px-1 text-[12px] uppercase tracking-[0.04em]"
           >
-            <t.icon className="w-6 h-6" />
+            <t.icon className="w-5 h-5" />
             {t.label}
           </button>
         )
@@ -56,16 +55,43 @@ function TypeTiles({ types, value, onChange }) {
   )
 }
 
+// One printed line of the slip: a label, then the value on a dotted line.
 function Field({ label, children }) {
   return (
-    <label className="block mb-3">
-      <span className="block wi-label mb-1.5">{label}</span>
-      {children}
+    <label className="flex items-center gap-3 mb-1.5">
+      <span className="rc-label w-[52px] shrink-0">{label}</span>
+      <span className="flex-1 min-w-0">{children}</span>
     </label>
   )
 }
 
-const inputClass = 'w-full bg-card border-[1.5px] border-pen-soft focus:border-pen outline-none rounded-[12px] px-3.5 text-fg min-h-[44px]'
+const inputClass = 'rc-field'
+
+// The bottom of every slip: the total, printed big, and the till's sign-off.
+function Total({ label = 'Total', children }) {
+  return (
+    <>
+      <div className="rc-rule mt-3 mb-2.5" aria-hidden="true" />
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <span className="text-[15px] font-bold tracking-[0.12em] uppercase">{label}</span>
+        <span className="text-[38px] leading-none font-bold tracking-[-0.02em]">{children}</span>
+      </div>
+    </>
+  )
+}
+
+function SaveButton({ disabled, onClick, children }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="w-full h-[54px] rounded-[8px] bg-[var(--rc-ink)] text-[var(--rc-paper)] text-[15px] font-bold tracking-[0.08em] uppercase disabled:opacity-40"
+    >
+      {children}
+    </button>
+  )
+}
 
 function ExpenseForm({ onDone }) {
   const { addExpense } = useExpenses()
@@ -93,38 +119,28 @@ function ExpenseForm({ onDone }) {
     setSaving(false)
   }
 
+  const cat = EXPENSE_CATEGORIES.find(c => c.value === category)
+
   return (
     <>
-      <p className="nb-figure text-[56px] text-fg">
-        <span className="text-[34px] text-muted">$</span>{amount || '0'}
-      </p>
-      <Scribble width={170} className="mt-1 mb-5" />
-
-      <div className="flex flex-wrap gap-2 mb-4">
-        {EXPENSE_CATEGORIES.map(c => {
-          const active = c.value === category
-          return (
-            <button
-              key={c.value}
-              type="button"
-              onClick={() => setCategory(c.value)}
-              aria-pressed={active}
-              className={`relative h-9 px-3 rounded-[12px] text-[13px] transition-colors border-[1.6px] border-pen ${
-                active ? 'text-white font-bold' : 'bg-card text-pen font-semibold'
-              }`}
-              style={active ? { background: 'var(--nb-orange)', boxShadow: '2px 2px 0 var(--nb-pen)' } : undefined}
-            >
-              {/* Chips are 36px tall by design (§4.3); this stretches the
-                  hit area to 44 without changing how they look. */}
-              <span aria-hidden="true" className="absolute inset-x-0 -inset-y-1" />
-              {c.emoji} {c.label}
-            </button>
-          )
-        })}
+      <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Category">
+        {EXPENSE_CATEGORIES.map(c => (
+          <button
+            key={c.value}
+            type="button"
+            onClick={() => setCategory(c.value)}
+            aria-pressed={c.value === category}
+            className="rc-chip"
+          >
+            {/* Chips are 36px tall; this stretches the hit area to 44. */}
+            <span aria-hidden="true" className="absolute inset-x-0 -inset-y-1" />
+            {c.label}
+          </button>
+        ))}
       </div>
 
-      <Field label="Note">
-        <input className={inputClass} value={note} onChange={e => setNote(e.target.value)} placeholder="Optional" />
+      <Field label="Item">
+        <input className={inputClass} value={note} onChange={e => setNote(e.target.value)} placeholder="What was it?" />
       </Field>
       <Field label="Date">
         <input type="date" className={inputClass} value={date} onChange={e => setDate(e.target.value)} />
@@ -135,17 +151,30 @@ function ExpenseForm({ onDone }) {
         onClick={() => setReimbursable(v => !v)}
         role="checkbox"
         aria-checked={reimbursable}
-        className="w-full flex items-center gap-3 min-h-[44px] mb-4 text-left"
+        className="w-full flex items-center gap-3 min-h-[44px] text-left"
       >
-        <HandBox checked={reimbursable} size={28} />
-        <span className="text-[16px] font-semibold text-fg">Work reimbursable</span>
+        <HandBox checked={reimbursable} size={26} color="var(--rc-ink)" />
+        <span className="text-[14px] font-bold uppercase tracking-[0.06em]">Work · claim it back</span>
       </button>
 
-      <AmountKeypad value={amount} onChange={setAmount} className="mb-4" />
+      <div className="rc-rule mt-3 mb-2" aria-hidden="true" />
+      <div className="flex justify-between gap-3 text-[14px]">
+        <span className="truncate uppercase">{note || cat?.label || 'Expense'}</span>
+        <span className="shrink-0">{formatCurrency(value)}</span>
+      </div>
+      {reimbursable && (
+        <div className="flex justify-between gap-3 text-[14px] opacity-70">
+          <span>WORK, OWED BACK</span><span>{formatCurrency(value)}</span>
+        </div>
+      )}
 
-      <Button full disabled={saving || value <= 0} onClick={save}>
-        {saving ? 'Saving…' : `Save expense · ${formatCurrency(value)}`}
-      </Button>
+      <Total>{formatCurrency(value)}</Total>
+
+      <AmountKeypad receipt value={amount} onChange={setAmount} className="mb-4" />
+
+      <SaveButton disabled={saving || value <= 0} onClick={save}>
+        {saving ? 'Printing…' : `Save · ${formatCurrency(value)}`}
+      </SaveButton>
     </>
   )
 }
@@ -174,11 +203,6 @@ function WeightForm({ onDone }) {
 
   return (
     <>
-      <p className="nb-figure text-[56px] text-fg">
-        {weight || '0'}<span className="text-[24px] text-muted ml-1.5 tracking-normal">lb</span>
-      </p>
-      <Scribble width={150} color="var(--nb-sage)" className="mt-1 mb-5" />
-
       <Field label="Date">
         <input type="date" className={inputClass} value={date} onChange={e => setDate(e.target.value)} />
       </Field>
@@ -186,29 +210,58 @@ function WeightForm({ onDone }) {
         <input className={inputClass} value={note} onChange={e => setNote(e.target.value)} placeholder="Optional" />
       </Field>
 
-      {/* One decimal: weights are logged to 0.1 lb. */}
-      <AmountKeypad value={weight} onChange={setWeight} decimals={1} className="mb-4 mt-2" />
+      <Total label="Weight">{weight || '0'}<span className="text-[18px] ml-1.5 tracking-normal">lb</span></Total>
 
-      <Button full disabled={saving || value <= 0} onClick={save}>
-        {saving ? 'Saving…' : `Save weight · ${value || 0} lb`}
-      </Button>
+      {/* One decimal: weights are logged to 0.1 lb. */}
+      <AmountKeypad receipt value={weight} onChange={setWeight} decimals={1} className="mb-4" />
+
+      <SaveButton disabled={saving || value <= 0} onClick={save}>
+        {saving ? 'Printing…' : `Save · ${value || 0} lb`}
+      </SaveButton>
     </>
   )
 }
 
 function Shortcut({ icon: Icon, title, desc, cta, onGo }) {
   return (
-    <div className="text-center py-6">
-      <Icon className="w-9 h-9 mx-auto mb-2 text-pen" />
-      <p className="nb-hand text-[28px]">{title}</p>
-      <p className="text-sm text-muted mt-1.5 mb-6 mx-auto max-w-[32ch]">{desc}</p>
-      <Button full onClick={onGo}>{cta}</Button>
+    <div className="text-center py-4">
+      <Icon className="w-8 h-8 mx-auto mb-2" />
+      <p className="text-[16px] font-bold uppercase tracking-[0.08em]">{title}</p>
+      <p className="text-[13px] opacity-75 mt-1.5 mb-5 mx-auto max-w-[30ch]">{desc}</p>
+      <SaveButton onClick={onGo}>{cta}</SaveButton>
     </div>
   )
 }
 
+// A barcode and the till's sign-off at the foot of the slip. The bars are
+// fixed (drawn from the letters of the name), so it doesn't flicker.
+function SignOff({ name }) {
+  const seed = (name || 'vita').split('').map(c => c.charCodeAt(0))
+  const bars = Array.from({ length: 46 }, (_, i) => 1 + ((seed[i % seed.length] * (i + 3)) % 3))
+  let x = 0
+  return (
+    <div className="text-center mt-5" aria-hidden="true">
+      <svg viewBox="0 0 200 34" className="w-[200px] h-[34px] mx-auto">
+        {bars.map((w, i) => {
+          const rect = i % 2 === 0 ? <rect key={i} x={x} y="0" width={w} height="34" fill="currentColor" /> : null
+          x += w + 1
+          return rect
+        })}
+      </svg>
+      <p className="text-[11px] tracking-[0.14em] uppercase mt-2 opacity-70">Thank you{name ? `, ${name}` : ''} · come again</p>
+    </div>
+  )
+}
+
+function receiptDate(d = new Date()) {
+  const day = d.toLocaleDateString('en-CA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '')
+  const time = d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }).replace(/\./g, '').toUpperCase()
+  return `${day} · ${time}`
+}
+
 export default function QuickAddSheet({ open, onClose, preferredType = null }) {
   const { hasFeature } = useFeatures()
+  const { username } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const types = TYPES.filter(t => hasFeature(t.feature))
@@ -238,8 +291,9 @@ export default function QuickAddSheet({ open, onClose, preferredType = null }) {
   if (types.length === 0) return null
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Log something">
+    <BottomSheet open={open} onClose={onClose} title="Log something" variant="receipt" receiptHead={receiptDate()}>
       {types.length > 1 && <TypeTiles types={types} value={type} onChange={pick} />}
+      {types.length > 1 && <div className="rc-rule my-3" aria-hidden="true" />}
 
       {type === 'expense' && <ExpenseForm onDone={onClose} />}
       {type === 'weight' && <WeightForm onDone={onClose} />}
@@ -257,6 +311,7 @@ export default function QuickAddSheet({ open, onClose, preferredType = null }) {
           cta="Open training" onGo={() => goTo('/body/training')}
         />
       )}
+      <SignOff name={username ? username.charAt(0).toUpperCase() + username.slice(1) : ''} />
     </BottomSheet>
   )
 }

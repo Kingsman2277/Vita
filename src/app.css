@@ -47,6 +47,7 @@
   --nb-pen-soft: rgb(31 60 140 / 0.35);  /* dashed tracks, empty boxes */
   --nb-grid: rgb(70 110 200 / 0.12);
   --nb-margin: rgb(214 80 80 / 0.42);
+  --nb-highlight: rgb(226 180 69 / 0.62); /* highlighter swipe */
   --nb-sticky: #ffe78f;                  /* bills */
   --nb-sticky-ink: #3b2f06;
   --nb-sticky-2: #fbd3c4;                /* money owed to you */
@@ -94,6 +95,7 @@
     --nb-pen-soft: rgb(180 196 255 / 0.35);
     --nb-grid: rgb(140 170 255 / 0.07);
     --nb-margin: rgb(240 110 110 / 0.3);
+    --nb-highlight: rgb(226 180 69 / 0.28);
     --nb-sticky: #e9cf6e;
     --nb-sticky-ink: #2e2405;
     --nb-sticky-2: #e8b39f;
@@ -382,79 +384,66 @@
    utility — see the RESET note above. Removed; do not reintroduce. */
 
 /* ─── SIDEBAR NAVIGATION (desktop) ─── */
+/* Notebook rail (redesign D × C). Rows are pen-coloured; the current page
+   is a paper tab with the pen outline and offset shadow, and an orange
+   scribble under its label — outline, shadow and scribble, not colour
+   alone. */
 .nav-item {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  /* 44px row: comfortable pointer target, and tall enough that the
-     4px gaps between rows never demand precision. */
-  height: 44px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  font-size: 14px;
-  font-weight: 500;
+  gap: 12px;
+  height: 48px;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  font-size: 15.5px;
+  font-weight: 600;
   text-decoration: none;
-  color: var(--muted-foreground);
-  /* Specific properties, not `all` — and 110ms so hover reads as
-     instant feedback rather than a slow fade. */
-  transition: background-color 0.11s ease, color 0.11s ease;
+  color: var(--nb-pen);
+  transition: background-color 0.11s ease, border-color 0.11s ease;
   -webkit-tap-highlight-color: transparent;
 }
-.nav-item:hover {
-  background: var(--sidebar-accent);
-  color: var(--sidebar-foreground);
-}
+.nav-item:hover { background: var(--wi-inset); }
 .nav-item.active {
-  /* Tinted with the brand color rather than the near-invisible
-     --sidebar-accent, so the current page is obvious at a glance. */
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  color: var(--primary);
+  background: var(--wi-panel);
+  border-color: var(--nb-pen);
+  box-shadow: 3px 3px 0 var(--nb-pen);
 }
-/* Left accent bar — the third active cue, so the state survives both
-   low-contrast displays and color-vision differences. */
-.nav-item-bar {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 0;
-  border-radius: 0 3px 3px 0;
-  background: var(--primary);
-  transform: translateY(-50%);
-  transition: height 0.15s ease;
-}
-.nav-item.active .nav-item-bar { height: 20px; }
 .nav-item-icon {
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
   flex-shrink: 0;
 }
 .nav-item-label {
+  position: relative;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: nowrap;
 }
-/* --sidebar-ring was defined but never used; keyboard focus was
-   invisible. :focus-visible keeps it off mouse clicks. */
+.nav-item-scribble {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  visibility: hidden;
+}
+.nav-item.active .nav-item-scribble { visibility: visible; }
 .nav-item:focus-visible {
-  outline: 2px solid var(--sidebar-ring);
-  outline-offset: -2px;
-  color: var(--sidebar-foreground);
+  outline: 2px solid var(--wi-orange-fill);
+  outline-offset: 2px;
 }
 /* Same footprint as a real row, so the rail doesn't reflow when the
    feature list resolves. */
 .nav-item-skeleton {
-  height: 44px;
-  border-radius: var(--radius-sm);
-  background: var(--sidebar-accent);
+  height: 48px;
+  border-radius: 14px;
+  background: var(--wi-inset);
   opacity: 0.5;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-item,
-  .nav-item-bar { transition: none; }
+  .nav-item { transition: none; }
 }
 
 /* ─── BOTTOM NAVIGATION (mobile) ─── */
@@ -1095,11 +1084,15 @@
 }
 
 /* Handwriting: titles, notes, nudges. Never for numbers people compare. */
-.nb-hand {
-  font-family: var(--font-hand);
-  font-weight: 700;
-  line-height: 1.05;
-  color: var(--nb-pen);
+/* In the components layer so a text colour utility (text-accent, text-muted)
+   on the same element wins; pen blue is only the default. */
+@layer components {
+  .nb-hand {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    line-height: 1.05;
+    color: var(--nb-pen);
+  }
 }
 
 /* A taped-in colour card. Pick a colour with nb-card-orange / -sage /
@@ -1184,4 +1177,70 @@
     linear-gradient(var(--nb-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--nb-grid) 1px, transparent 1px);
   background-size: 22px 22px;
+}
+
+/* ─── RECEIPT (the + sheet) ───
+   Thermal till paper stays paper-coloured at night too (like the colour
+   cards and stickies), just dimmed so it doesn't glare. */
+:root {
+  --font-mono: "Space Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --rc-paper: #fffefa;
+  --rc-ink: #24211d;
+  --rc-faded: #6d675e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --rc-paper: #e9e6dc; --rc-ink: #1d1a16; --rc-faded: #5c574e; }
+}
+.rc-slip { filter: drop-shadow(0 18px 28px rgb(0 0 0 / 0.35)); }
+.rc-paper {
+  background: var(--rc-paper);
+  color: var(--rc-ink);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.rc-shop { font-size: 22px; font-weight: 700; letter-spacing: 0.3em; padding-left: 0.3em; }
+.rc-rule { border-top: 2px dashed rgb(36 33 29 / 0.35); }
+.rc-label { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rc-faded); }
+.rc-field {
+  width: 100%;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px dotted rgb(36 33 29 / 0.5);
+  border-radius: 0;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--rc-ink);
+  outline: none;
+  color-scheme: light;
+}
+.rc-field:focus { border-bottom: 2px solid var(--rc-ink); }
+.rc-field::placeholder { color: rgb(36 33 29 / 0.45); }
+.rc-chip {
+  position: relative;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1.5px dashed rgb(36 33 29 / 0.45);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--rc-ink);
+}
+.rc-chip[aria-pressed="true"] { border-style: solid; border-color: var(--rc-ink); background: var(--rc-ink); color: var(--rc-paper); }
+.rc-key {
+  height: 46px;
+  border-radius: 6px;
+  border: 1.5px dashed rgb(36 33 29 / 0.35);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--rc-ink);
+  display: grid;
+  place-items: center;
+}
+.rc-key:active { background: rgb(36 33 29 / 0.08); }
+@keyframes rc-print {
+  from { transform: translateY(105%); }
+  70% { transform: translateY(-1.5%); }
+  to { transform: translateY(0); }
 }

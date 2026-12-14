@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AppHeader, BottomSheet, Button, Card, ListRow, SectionHeader, TagPill } from '../components/ui'
+import { AppHeader, BottomSheet, Button, ColorCard, Group, Highlight, SectionHeader, Sticky } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import { useMoneyHub } from '../hooks/useMoneyHub'
 import { formatCurrency } from '../lib/helpers'
@@ -8,6 +8,11 @@ import {
   accountOf, billsLeft, buildFlags, cardOwing, gmailScript, monthFlows, nextBill,
   owedTotals, runningBalance, safeToSpend,
 } from '../lib/moneyHub'
+
+// Wealth · Hub (redesign D × C). What is safe to spend on a taped-in
+// orange card, the chequing balance and card owing as small cards, any
+// flags as handwritten notes, money owed to you on a pink sticky, and the
+// live CIBC feed on the ruled lines.
 
 const inputClass = 'w-full bg-card-2 rounded-[12px] px-3.5 text-fg min-h-[44px]'
 const PERSONAL = 'Personal'
@@ -22,15 +27,122 @@ function timeAgo(ts) {
 }
 
 function shortDate(ts) {
-  return new Date(ts).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
+  return new Date(ts).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }).replace('.', '')
 }
 
-function Chip({ label, value, tone = 'neutral', onClick }) {
-  const tones = { neutral: 'text-fg', good: 'text-sage', warn: 'text-accent', bad: 'text-danger' }
+function Amount({ value }) {
+  // Cents step back.
+  const [whole, cents] = formatCurrency(value).split('.')
+  return <>{whole}<span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span></>
+}
+
+function Stat({ label, value }) {
   return (
-    <button type="button" onClick={onClick} className="shrink-0 bg-card rounded-tile px-3.5 py-2.5 text-left min-w-[118px]">
-      <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{label}</span>
-      <span className={`block text-[17px] font-bold tabular-nums ${tones[tone]}`}>{value}</span>
+    <div className="min-w-0">
+      <p className="text-[12px] font-semibold opacity-85 truncate">{label}</p>
+      <p className="text-[17px] font-bold tabular-nums truncate">{value}</p>
+    </div>
+  )
+}
+
+function SafeCard({ safe, flows, bills, live, onOpen }) {
+  const over = safe < 0
+  return (
+    <ColorCard
+      tone="orange"
+      tilt={-1}
+      as="button"
+      onClick={onOpen}
+      aria-label={`${over ? 'Over by' : 'Safe to spend'} ${formatCurrency(Math.abs(safe))}. Tap for how it's worked out.`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="nb-kicker">{over ? 'Over by' : 'Safe to spend'}</p>
+        {live}
+      </div>
+      <p className="nb-figure text-[58px] mt-1.5"><Amount value={Math.abs(safe)} /></p>
+      <p className="nb-hand text-[19px] font-semibold mt-1" style={{ color: 'inherit' }}>
+        {over ? 'bills and the card are more than the balance' : 'after bills and the card are paid'}
+      </p>
+      <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-dashed border-current/40">
+        <Stat label="In this month" value={`+${formatCurrency(flows.in)}`} />
+        <Stat label="Out" value={`−${formatCurrency(flows.out)}`} />
+        <Stat label={`Bills (${bills.items.length})`} value={formatCurrency(bills.total)} />
+      </div>
+    </ColorCard>
+  )
+}
+
+function Tile({ tone, kicker, figure, sub, tilt, onClick, label }) {
+  return (
+    <ColorCard tone={tone} tilt={tilt} tapeTilt={tilt * 3} as="button" onClick={onClick} aria-label={label} className="!p-4">
+      <p className="text-[12px] font-bold truncate">{kicker}</p>
+      <p className="nb-figure text-[30px] mt-1.5 whitespace-nowrap">{figure}</p>
+      {sub && <p className="text-[12.5px] font-medium mt-1 line-clamp-2">{sub}</p>}
+    </ColorCard>
+  )
+}
+
+function OwedNote({ info, onAdd, onOpen }) {
+  return (
+    <Sticky tone="pink" tilt={1.2} className="ml-3 w-[min(330px,94%)]">
+      <div id="owed" className="flex items-baseline justify-between gap-3">
+        <p className="nb-hand text-[26px]" style={{ color: 'inherit' }}>Still owed to you</p>
+        <button type="button" onClick={onAdd} className="shrink-0 text-[14px] font-bold underline underline-offset-2 min-h-[36px]">+ Add</button>
+      </div>
+      <p className="nb-figure text-[34px] mt-0.5">
+        <Amount value={info.total} />
+        {info.otherCurrency > 0 && <span className="text-[13px] font-semibold tracking-normal"> + {info.otherCurrency} in another currency</span>}
+      </p>
+      {Object.keys(info.byBusiness).length > 1 && (
+        <p className="text-[13px] font-medium mt-1">
+          {Object.entries(info.byBusiness).map(([b, v]) => `${b} ${formatCurrency(v)}`).join(' · ')}
+        </p>
+      )}
+      {info.open.length === 0 && <p className="nb-hand text-[20px] mt-1" style={{ color: 'inherit' }}>nothing outstanding. nice.</p>}
+      <div className="mt-1.5">
+        {info.open.map(o => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => onOpen(o)}
+            className="w-full flex items-baseline justify-between gap-3 py-1.5 text-left border-t border-dashed border-current/30"
+          >
+            <span className="min-w-0">
+              <span className="nb-hand text-[21px] font-semibold block truncate" style={{ color: 'inherit' }}>{o.who}</span>
+              <span className="text-[12.5px] font-medium block truncate opacity-85">
+                {o.business || 'Other'}{o.what ? ` · ${o.what}` : ''}{o.due_on ? ` · due ${shortDate(o.due_on)}` : ''}
+              </span>
+            </span>
+            <span className="shrink-0 text-[15px] font-bold tabular-nums">
+              {!o.currency || o.currency === 'CAD' ? formatCurrency(o.amount) : `${o.currency} ${Number(o.amount).toFixed(2)}`}
+            </span>
+          </button>
+        ))}
+      </div>
+    </Sticky>
+  )
+}
+
+function FeedRow({ t, onClick }) {
+  const review = t.needs_review
+  const isIn = t.direction === 'in'
+  return (
+    <button type="button" onClick={onClick} className="w-full flex items-center gap-3 py-3 text-left min-h-[56px]">
+      <span aria-hidden="true" className={`w-8 shrink-0 text-center nb-hand text-[26px] leading-none ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-pen'}`}>
+        {review ? '?' : isIn ? '↓' : '↑'}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold text-fg truncate">
+          {review ? <Highlight>Alert to sort</Highlight> : t.merchant || (isIn ? 'Money in' : 'Spending')}
+        </span>
+        <span className="block mt-0.5 text-[13.5px] text-muted truncate">
+          {t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
+          {review && t.subject ? ` · ${t.subject}` : ''}
+        </span>
+      </span>
+      <span className={`shrink-0 text-[16px] font-bold tabular-nums ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-fg'}`}>
+        {review ? 'Sort →' : `${isIn ? '+' : '−'}${formatCurrency(t.amount)}`}
+      </span>
     </button>
   )
 }
@@ -74,152 +186,126 @@ export default function MoneyHub() {
   }
 
   const close = () => setSheet(null)
+  const cardItem = card || { kind: 'credit_card', name: 'CIBC Credit Card' }
+
+  const live = (
+    <span className="flex items-center gap-1.5 text-[12px] font-semibold opacity-90 shrink-0">
+      <span className={`w-2 h-2 rounded-full ${connected ? 'bg-current' : 'bg-current/50'} ${pulse ? 'animate-ping' : ''}`} />
+      {connected ? `Live · ${updated || 'waiting'}` : 'Manual'}
+    </span>
+  )
 
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-    >
-      <AppHeader title="Money hub" caption={connected ? 'CIBC alerts connected' : 'Connect your CIBC alerts to go live'} />
+    <div className="page-container">
+      <AppHeader caption="Wealth" title="Money hub" />
 
-      {/* Balance hero */}
-      {chequing ? (
-        <Card onClick={() => setSheet({ type: 'account', item: chequing })}>
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] text-muted">{chequing.name}</p>
-            <span className="flex items-center gap-1.5 text-xs text-muted">
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-sage-fill' : 'bg-muted-2'} ${pulse ? 'animate-ping' : ''}`} />
-              {connected ? `Live · updated ${updated || 'when the next alert lands'}` : 'Manual'}
-            </span>
-          </div>
-          <p className={`text-[38px] font-bold tracking-[-0.02em] tabular-nums leading-tight mt-1 ${balance < 0 ? 'text-danger' : 'text-fg'} ${pulse ? 'transition-colors' : ''}`}>
-            {formatCurrency(balance)}
-          </p>
-          <div className="flex gap-5 mt-3 text-sm">
-            <span className="text-muted">In this month <span className="font-bold text-sage tabular-nums">+{formatCurrency(flows.in)}</span></span>
-            <span className="text-muted">Out <span className="font-bold text-fg tabular-nums">−{formatCurrency(flows.out)}</span></span>
-          </div>
-          <p className="text-[11px] text-muted-2 mt-2">Started at {formatCurrency(chequing.starting_balance)} on {shortDate(chequing.starting_at)}. Tap to reset.</p>
-        </Card>
-      ) : (
-        <Card>
-          <p className="text-[17px] font-semibold text-fg">Start your live balance</p>
-          <p className="text-sm text-muted mt-1">Type what your CIBC chequing shows right now. Every alert after that moves it up or down.</p>
-          <Button className="mt-4" full onClick={() => setSheet({ type: 'account', item: { kind: 'chequing', name: 'CIBC Chequing' } })}>
-            Set starting balance
-          </Button>
-        </Card>
-      )}
+      <div className="flex flex-col gap-5 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-6">
+        <div className="flex flex-col gap-5 min-w-0">
+          {chequing ? (
+            <SafeCard safe={safe} flows={flows} bills={bills} live={live} onOpen={() => setSheet({ type: 'safe' })} />
+          ) : (
+            <ColorCard tone="paper" tilt={-0.6} className="text-center">
+              <p className="nb-kicker text-muted">Live balance</p>
+              <p className="nb-hand text-[34px] mt-1">Start your live balance</p>
+              <p className="text-[15px] leading-relaxed text-muted mt-1 mb-5 max-w-[34ch] mx-auto">
+                Type what your CIBC chequing shows right now. Every alert after that moves it up or down.
+              </p>
+              <Button size="md" onClick={() => setSheet({ type: 'account', item: { kind: 'chequing', name: 'CIBC Chequing' } })}>
+                Set starting balance
+              </Button>
+            </ColorCard>
+          )}
 
-      {/* Chips */}
-      <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1">
-        <Chip label="Safe to spend" value={safe == null ? '—' : formatCurrency(safe)} tone={safe == null ? 'neutral' : safe < 0 ? 'bad' : 'good'} onClick={() => setSheet({ type: 'safe' })} />
-        <Chip
-          label="Card owing"
-          value={owing == null ? 'Add card' : formatCurrency(owing)}
-          tone={owing ? 'warn' : 'neutral'}
-          onClick={() => setSheet({ type: 'account', item: card || { kind: 'credit_card', name: 'CIBC Credit Card' } })}
-        />
-        <Chip label="Owed to you" value={formatCurrency(owedInfo.total)} onClick={() => document.getElementById('owed')?.scrollIntoView({ behavior: 'smooth' })} />
-        {upcoming && <Chip label={`${upcoming.name} · ${upcoming.day_of_month}th`} value={formatCurrency(upcoming.amount)} />}
+          <div className="grid grid-cols-2 gap-3.5">
+            {chequing && (
+              <Tile
+                tone="black"
+                tilt={0.8}
+                kicker={chequing.name}
+                figure={<Amount value={balance} />}
+                sub={`From ${formatCurrency(chequing.starting_balance)} on ${shortDate(chequing.starting_at)}`}
+                label={`${chequing.name} balance ${formatCurrency(balance)}. Tap to reset the starting balance.`}
+                onClick={() => setSheet({ type: 'account', item: chequing })}
+              />
+            )}
+            <Tile
+              tone="mustard"
+              tilt={-1.2}
+              kicker="Card owing"
+              figure={owing == null ? 'Add card' : <Amount value={owing} />}
+              sub={upcoming ? `${upcoming.name} ${formatCurrency(upcoming.amount)} on the ${upcoming.day_of_month}th` : 'Purchases add, payments take off'}
+              label={owing == null ? 'Add your credit card' : `Credit card owing ${formatCurrency(owing)}`}
+              onClick={() => setSheet({ type: 'account', item: cardItem })}
+            />
+          </div>
+
+          {flags.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {flags.map(f => (
+                <li key={f.key}>
+                  <button
+                    type="button"
+                    onClick={() => f.key === 'review' && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
+                    className="w-full flex items-start gap-2.5 text-left py-1"
+                  >
+                    <span aria-hidden="true" className={`nb-hand text-[24px] leading-none mt-0.5 ${f.tone === 'attention' ? 'text-accent' : 'text-pen'}`}>
+                      {f.tone === 'attention' ? '!' : '→'}
+                    </span>
+                    <span className="nb-hand text-[21px] leading-snug">
+                      {f.tone === 'attention' ? <Highlight tone="mustard">{f.text}</Highlight> : f.text}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-5 min-w-0">
+          <OwedNote
+            info={owedInfo}
+            onAdd={() => setSheet({ type: 'owed', item: null })}
+            onOpen={o => setSheet({ type: 'owed', item: o })}
+          />
+        </div>
       </div>
 
-      {/* Flags */}
-      {flags.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {flags.map(f => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => f.key === 'review' && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
-              className={`text-left rounded-tile px-3.5 py-3 text-sm ${f.tone === 'attention' ? 'bg-accent-soft text-fg' : 'bg-card text-fg-2'}`}
-            >
-              {f.tone === 'attention' ? '⚑ ' : '◷ '}{f.text}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Still owed */}
-      <Card>
-        <div id="owed" />
-        <SectionHeader title="Still owed to you" action={{ label: 'Add', onClick: () => setSheet({ type: 'owed', item: null }) }} />
-        <p className="text-[28px] font-bold text-fg tabular-nums mt-1">
-          {formatCurrency(owedInfo.total)}
-          {owedInfo.otherCurrency > 0 && <span className="text-sm font-semibold text-muted"> + {owedInfo.otherCurrency} in another currency</span>}
-        </p>
-        {Object.keys(owedInfo.byBusiness).length > 1 && (
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {Object.entries(owedInfo.byBusiness).map(([b, v]) => (
-              <TagPill key={b} tone="neutral">{b} {formatCurrency(v)}</TagPill>
-            ))}
-          </div>
+      <section id="feed" className="flex flex-col">
+        <SectionHeader title="Money in & out" action={{ label: 'Add', onClick: () => setSheet({ type: 'tx', item: null }) }} />
+        {feed.length === 0 ? (
+          <p className="nb-hand text-[21px] text-muted py-3">
+            {connected ? 'waiting for your first CIBC alert…' : 'connect your CIBC alerts below and each purchase shows up here within minutes'}
+          </p>
+        ) : (
+          <Group>
+            {feed.map(t => <FeedRow key={t.id} t={t} onClick={() => setSheet({ type: 'tx', item: t })} />)}
+          </Group>
         )}
-        <div className="mt-2">
-          {owedInfo.open.length === 0 && <p className="text-sm text-muted py-3">Nothing outstanding. Nice.</p>}
-          {owedInfo.open.map(o => (
-            <ListRow
-              key={o.id}
-              icon="⏳"
-              title={o.who}
-              meta={<><TagPill>{o.business || 'Other'}</TagPill><span className="truncate">{o.what || ''}{o.due_on ? ` · due ${shortDate(o.due_on)}` : ''}</span></>}
-              amount={!o.currency || o.currency === 'CAD' ? formatCurrency(o.amount) : `${o.currency} ${Number(o.amount).toFixed(2)}`}
-              onClick={() => setSheet({ type: 'owed', item: o })}
-            />
-          ))}
-        </div>
-      </Card>
+      </section>
 
-      {/* Live feed */}
-      <Card>
-        <div id="feed" />
-        <SectionHeader title="Money in and out" action={{ label: 'Add', onClick: () => setSheet({ type: 'tx', item: null }) }} />
-        <div className="mt-1">
-          {feed.length === 0 && (
-            <p className="text-sm text-muted py-3">
-              {connected ? 'Waiting for your first CIBC alert.' : 'Connect your CIBC alerts below and each purchase or deposit shows up here within minutes.'}
-            </p>
-          )}
-          {feed.map(t => (
-            <ListRow
-              key={t.id}
-              icon={t.needs_review ? '❓' : t.direction === 'in' ? '↓' : '↑'}
-              title={t.needs_review ? 'Alert to sort' : t.merchant || (t.direction === 'in' ? 'Money in' : 'Spending')}
-              meta={<>
-                {t.business && <TagPill>{t.business}</TagPill>}
-                <span className="truncate">{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}{t.needs_review && t.subject ? ` · ${t.subject}` : ''}</span>
-              </>}
-              amount={t.needs_review ? 'Sort' : `${t.direction === 'in' ? '+' : '−'}${formatCurrency(t.amount)}`}
-              onClick={() => setSheet({ type: 'tx', item: t })}
-            />
-          ))}
-        </div>
-      </Card>
-
-      {/* Connect */}
-      <Card>
-        <p className="text-[15px] font-semibold text-fg">{connected ? 'CIBC alerts are connected' : 'Connect CIBC alerts'}</p>
-        <p className="text-sm text-muted mt-1">
+      <ColorCard tone="paper" tilt={0.5} tape={false}>
+        <p className="nb-hand text-[28px]">{connected ? 'CIBC alerts are connected' : 'Connect CIBC alerts'}</p>
+        <p className="text-[14.5px] leading-relaxed text-muted mt-1">
           {connected
             ? `Last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Make a new script if you ever need to reinstall it.`
             : 'A small script in your own Gmail sends each CIBC alert here. It takes about two minutes, and Vita never sees your bank login.'}
         </p>
-        <Button className="mt-3" variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
+        <Button className="mt-4" variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
           {connected ? 'Make a new script' : 'Get my script'}
         </Button>
-      </Card>
+      </ColorCard>
 
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
       <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} />
       <ConnectSheet open={sheet?.type === 'connect'} onClose={close} hub={hub} />
       <BottomSheet open={sheet?.type === 'safe'} onClose={close} title="Safe to spend">
-        <div className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-col gap-2 text-[15px]">
           <Row label="Chequing balance" value={balance == null ? '—' : formatCurrency(balance)} />
           <Row label={`Bills still to come this month (${bills.items.length})`} value={`−${formatCurrency(bills.total)}`} />
           <Row label="Credit card owing" value={`−${formatCurrency(owing || 0)}`} />
-          <div className="border-t border-divider pt-2"><Row label="Safe to spend" value={safe == null ? '—' : formatCurrency(safe)} bold /></div>
-          <p className="text-xs text-muted mt-2">Bills come from your recurring list on the Budget tab.</p>
+          <div className="border-t-2 border-pen pt-2 mt-1"><Row label="Safe to spend" value={safe == null ? '—' : formatCurrency(safe)} bold /></div>
+          <p className="nb-hand text-[19px] text-muted mt-2">bills come from your recurring list on the Budget tab</p>
         </div>
       </BottomSheet>
     </div>

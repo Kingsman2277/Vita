@@ -4,12 +4,12 @@
 // selection changes — only its chrome.
 export default function MonthPill({ label, onPrev, onNext, onToday, isCurrentMonth }) {
   return (
-    <div className="flex items-center gap-0.5 bg-card rounded-[14px] pl-1 pr-1">
+    <div className="inline-flex items-center gap-0.5 bg-card rounded-[16px] pl-1 pr-1 border-[1.6px] border-pen" style={{ boxShadow: '2px 2px 0 var(--nb-pen)' }}>
       <button
         type="button"
         onClick={onPrev}
         aria-label="Previous month"
-        className="w-10 h-11 grid place-items-center text-fg-2 active:opacity-60"
+        className="w-10 h-11 grid place-items-center text-pen active:opacity-60"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" />
@@ -31,7 +31,7 @@ export default function MonthPill({ label, onPrev, onNext, onToday, isCurrentMon
         onClick={onNext}
         disabled={isCurrentMonth}
         aria-label="Next month"
-        className="w-10 h-11 grid place-items-center text-fg-2 active:opacity-60 disabled:opacity-25"
+        className="w-10 h-11 grid place-items-center text-pen active:opacity-60 disabled:opacity-25"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M9 18l6-6-6-6" />

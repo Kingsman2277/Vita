@@ -1,13 +1,11 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import Card from '../components/Card'
 import DayPicker from '../components/DayPicker'
-import SkeletonLoader from '../components/SkeletonLoader'
 import JumpToTodayButton from '../components/JumpToTodayButton'
 import {
-  AppHeader, AreaChart, BottomSheet as Modal, Button, EmptyState, ListRow,
-  MonthPill, ProgressBar, SectionHeader, Skeleton, TagPill,
+  AppHeader, BottomSheet as Modal, Button, ColorCard, DrawnLine, EmptyState, Group,
+  HandBox, Highlight, ListRow, MarkerBar, MonthPill, Scribble, SectionHeader, Skeleton,
 } from '../components/ui'
 import { useExpenses } from '../hooks/useExpenses'
 import { useBudget } from '../hooks/useBudget'
@@ -19,22 +17,135 @@ import {
   BUDGET_ALLOCATIONS, EXPENSE_CATEGORIES, getCategoryEmoji,
 } from '../lib/helpers'
 
+// Wealth → Expenses (redesign D × C: notebook words, printed numbers,
+// colour cards). The month's spending on a taped-in orange card, budgets
+// as highlighter bars on the ruled lines, and the expenses themselves
+// straight on the page. Work-reimbursable rows get a mustard swipe: that
+// money still has to be claimed back.
+
+const DOT_OUT = 'var(--wi-orange-fill)'
+const DOT_CLAIM = 'var(--wi-mustard-fill)'
+// .nb-hand sets its own pen colour outside Tailwind's layers, so a
+// handwritten nudge in another colour has to say so inline.
+const PEN_ORANGE = { color: 'var(--wi-orange)' }
+
 function categoryLabel(value) {
   return EXPENSE_CATEGORIES.find(c => c.value === value)?.label || value
 }
 
+// Whole dollars for budget lines ("$402 of $500"), as in the mockup.
+function dollars(n) {
+  return formatCurrency(Math.round(Number(n) || 0)).replace(/\.00$/, '')
+}
+
+function Amount({ value }) {
+  // Cents step back.
+  const [whole, cents] = formatCurrency(value).split('.')
+  return <>{whole}<span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span></>
+}
+
+// A category pill outlined in pen; the chosen one is filled orange and
+// casts the pen's hard shadow (the "Log something" sheet's chips).
 function CategoryPill({ active, onClick, children }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 whitespace-nowrap h-11 px-4 rounded-[14px] text-sm font-semibold transition-colors ${
-        active ? 'bg-white-btn text-bg' : 'bg-card text-fg-2'
+      className={`shrink-0 whitespace-nowrap min-h-11 px-4 rounded-[14px] border-[1.6px] border-pen text-[15px] font-semibold ${
+        active ? 'text-white' : 'bg-card text-pen'
       }`}
+      style={active ? { background: 'var(--nb-orange)', boxShadow: '2px 2px 0 var(--nb-pen)' } : undefined}
     >
       {children}
     </button>
+  )
+}
+
+function FieldLabel({ htmlFor, children }) {
+  return <label htmlFor={htmlFor} className="wi-label block mb-1.5">{children}</label>
+}
+
+// Inputs written on the page's line: no box, a pen underline.
+const LINE_INPUT = 'w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none'
+
+// The fields shared by the add and edit sheets.
+function ExpenseFields({ form, setForm, idPrefix, autoFocus = false }) {
+  return (
+    <div className="flex flex-col gap-6 mb-6">
+      <div>
+        <FieldLabel htmlFor={`${idPrefix}-amount`}>How much</FieldLabel>
+        <div className="flex items-baseline gap-1 text-fg">
+          <span className="nb-figure text-[40px]" aria-hidden="true">$</span>
+          <input
+            id={`${idPrefix}-amount`}
+            placeholder="0.00"
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            value={form.amount}
+            onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
+            className="nb-figure min-w-0 flex-1 bg-transparent border-0 !p-0 text-[44px] text-fg focus:shadow-none"
+            required
+            autoFocus={autoFocus}
+          />
+        </div>
+        <Scribble width={170} />
+      </div>
+
+      <div>
+        <FieldLabel htmlFor={`${idPrefix}-note`}>What for</FieldLabel>
+        <input
+          id={`${idPrefix}-note`}
+          placeholder="Note (optional)"
+          value={form.note}
+          onChange={e => setForm(f => ({ ...f, note: e.target.value }))}
+          className={LINE_INPUT}
+        />
+      </div>
+
+      <div>
+        <p className="wi-label mb-2">Category</p>
+        <div className="flex flex-wrap gap-2">
+          {EXPENSE_CATEGORIES.map(c => (
+            <CategoryPill key={c.value} active={form.category === c.value} onClick={() => setForm(f => ({ ...f, category: c.value }))}>
+              {c.label}
+            </CategoryPill>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <FieldLabel htmlFor={`${idPrefix}-date`}>When</FieldLabel>
+        <input
+          id={`${idPrefix}-date`}
+          type="date"
+          value={form.date}
+          onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
+          className={LINE_INPUT}
+        />
+      </div>
+
+      {/* Work reimbursable. `is_recurring` is the column name; it means
+          work reimbursable, not a repeating expense. */}
+      <label className="flex items-center gap-3 min-h-11 cursor-pointer">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={form.is_recurring}
+          checked={form.is_recurring}
+          onChange={e => setForm(f => ({ ...f, is_recurring: e.target.checked }))}
+          className="sr-only peer"
+        />
+        <span className="shrink-0 rounded-[6px] peer-focus-visible:outline-2 peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2">
+          <HandBox checked={form.is_recurring} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[16px] font-semibold text-fg">Work reimbursable</span>
+          <span className="block text-[13px] text-muted">Tracked but won't count against your budget</span>
+        </span>
+      </label>
+    </div>
   )
 }
 
@@ -216,14 +327,27 @@ export default function Finance() {
     setModalOpen(true)
   }
 
+  // The spend line on the orange card: cumulative discretionary spend as a
+  // share of the budget, so the dashed diagonal is an even pace through the
+  // month. With no budget set it is scaled to its own peak, without pace.
+  const dayCount = new Date(selectedMonth.year, selectedMonth.month + 1, 0).getDate()
+  const curveScale = discretionary > 0
+    ? discretionary
+    : Math.max(1, ...spendSeries.map(p => p.total))
+  const curve = spendSeries.length > 1
+    ? [[0, 0], ...spendSeries.map((p, i) => [(i + 1) / dayCount, Math.min(1.05, p.total / curveScale)])]
+    : []
+  // Where the month is today, for the pace tick on each budget bar.
+  const monthPace = isCurrentMonth ? new Date().getDate() / dayCount : undefined
+  const left = discretionary - monthDiscretionary
+
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-    >
-      <AppHeader
-        title="Money"
-        right={
+    <div className="page-container">
+      {/* The month control sits under the title: beside it, the
+          handwritten title and the pill don't both fit on a phone. */}
+      <div>
+        <AppHeader caption="Wealth" title="Expenses" />
+        <div className="flex mt-4">
           <MonthPill
             label={label}
             isCurrentMonth={isCurrentMonth}
@@ -231,284 +355,170 @@ export default function Finance() {
             onNext={() => { goToNext(); setSelectedDay(null) }}
             onToday={() => { goToCurrentMonth(); setSelectedDay(new Date().getDate()) }}
           />
-        }
-      />
-
-      {/* Spend card */}
-      <Card>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[13px] text-muted">Spent this month</p>
-            <p className="text-[30px] font-bold tracking-[-0.02em] text-fg tabular-nums leading-tight">
-              {formatCurrency(monthDiscretionary)}
-            </p>
-          </div>
-          {discretionary > 0 && (
-            <div className="text-right shrink-0">
-              <p className="text-[13px] text-muted">Discretionary left</p>
-              <p className="text-[17px] font-bold text-fg tabular-nums">
-                {formatCurrency(discretionary - monthDiscretionary)}
-              </p>
-            </div>
-          )}
         </div>
-
-        {spendSeries.length > 0 && (
-          <AreaChart
-            data={spendSeries}
-            xKey="d"
-            yKey="total"
-            showYAxis={false}
-            height={150}
-            refLine={discretionary > 0 ? { y: discretionary, label: `Budget ${formatCurrency(discretionary)}` } : undefined}
-            className="mt-3"
-          />
-        )}
-      </Card>
-
-      {/* Category filter — scrolls horizontally and bleeds off the right
-          edge on purpose; pills must never wrap or shrink. */}
-      <div className="flex overflow-x-auto scrollbar-none -mx-4 px-4" style={{ gap: 8 }}>
-        <CategoryPill active={filter === 'all'} onClick={() => setFilter('all')}>All</CategoryPill>
-        {EXPENSE_CATEGORIES.map(c => (
-          <CategoryPill key={c.value} active={filter === c.value} onClick={() => setFilter(c.value)}>
-            {c.emoji} {c.label}
-          </CategoryPill>
-        ))}
       </div>
 
-      {/* Budgets */}
+      {/* The month's spending, taped in: orange is money going out. */}
+      <ColorCard tone="orange" tilt={-1}>
+        <p className="nb-kicker">{isCurrentMonth ? 'Spent this month' : `Spent in ${label}`}</p>
+        <p className="nb-figure text-[56px] mt-1.5"><Amount value={monthDiscretionary} /></p>
+        {discretionary > 0 && (
+          <span className="nb-chip mt-3 tabular-nums">
+            {left >= 0
+              ? `${formatCurrency(left)} left of ${formatCurrency(discretionary)}`
+              : `Over by ${formatCurrency(-left)} · budget ${formatCurrency(discretionary)}`}
+          </span>
+        )}
+        {curve.length > 1 && (
+          <div className="flex items-end gap-3 mt-3">
+            <p className="nb-hand text-[18px] font-semibold flex-1 min-w-0" style={{ color: 'inherit' }}>
+              {discretionary > 0 ? 'the dashes are budget pace' : 'your spending this month'}
+            </p>
+            <DrawnLine
+              points={curve}
+              pace={discretionary > 0}
+              color="var(--nb-on-orange)"
+              width={170}
+              height={84}
+              className="shrink-0 w-[56%] max-w-[200px] h-auto overflow-visible"
+            />
+          </div>
+        )}
+      </ColorCard>
+
+      {/* Budgets: highlighter bars against each limit, on the ruled lines. */}
       {discretionary > 0 && (
-        <Card>
+        <section>
           <SectionHeader title="Budgets" action={{ label: 'View all', onClick: () => navigate('/money/budget') }} />
-          <div className="flex flex-col gap-3.5 mt-3">
+          <Group>
             {topBudgets.map(b => {
               const over = b.spent > b.allocated
               return (
-                <div key={b.category}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <p className="text-[15px] font-semibold text-fg truncate">{b.name}</p>
-                      {over && <TagPill>Over {formatCurrency(b.spent - b.allocated)}</TagPill>}
-                    </div>
+                <div key={b.category} className="py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="flex items-baseline gap-2 min-w-0">
+                      <span className="text-[16px] font-semibold text-fg truncate">{b.name}</span>
+                      {over && (
+                        <span className="nb-hand text-[19px] shrink-0" style={PEN_ORANGE}>
+                          over by {dollars(b.spent - b.allocated)}
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[15px] shrink-0 tabular-nums">
-                      <span className="font-bold text-fg">{formatCurrency(b.spent)}</span>
-                      <span className="text-muted"> / {formatCurrency(b.allocated)}</span>
+                      <span className={`font-bold ${over ? 'text-accent' : 'text-fg'}`}>{dollars(b.spent)}</span>
+                      <span className="text-muted"> of {dollars(b.allocated)}</span>
                     </p>
                   </div>
-                  <ProgressBar
-                    value={b.spent}
-                    max={b.allocated || 1}
-                    tone={over ? 'danger' : 'accent'}
-                    className="mt-2"
-                  />
+                  <MarkerBar value={b.used} pace={monthPace} className="mt-2" />
                 </div>
               )
             })}
-          </div>
-        </Card>
+          </Group>
+        </section>
       )}
 
-      {/* Recent */}
-      <SectionHeader
-        title="Recent"
-        action={{ label: showAll ? 'Show less' : 'View all', onClick: () => setShowAll(v => !v) }}
-      />
-
-      {showAll && (
-        <>
-          <DayPicker
-            year={selectedMonth.year}
-            month={selectedMonth.month}
-            selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
-            daysWithData={expDaysWithData}
-          />
-          <JumpToTodayButton
-            isCurrentMonth={isCurrentMonth}
-            selectedDay={selectedDay}
-            onJump={() => { goToCurrentMonth(); setSelectedDay(new Date().getDate()) }}
-          />
-        </>
-      )}
-
-      {loading ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2, 3].map(i => <Skeleton key={i} height={56} radius={14} />)}
-        </div>
-      ) : visible.length === 0 ? (
-        <EmptyState
-          icon="💰"
-          title={isCurrentMonth ? 'No expenses yet' : `No expenses in ${label}`}
-          desc={isCurrentMonth
-            ? 'Start tracking your spending to see where your money goes.'
-            : 'Try navigating to a different month.'}
-          action={isCurrentMonth ? <Button size="md" onClick={openAdd}>Add your first expense</Button> : null}
+      {/* Recent: the category filter, then the expenses on the ruled lines. */}
+      <section>
+        <SectionHeader
+          title="Recent"
+          action={{ label: showAll ? 'Show less' : 'View all', onClick: () => setShowAll(v => !v) }}
         />
-      ) : (
-        <Card padding="sm">
-          {visible.map(exp => (
-            <ListRow
-              key={exp.id}
-              icon={getCategoryEmoji(exp.category)}
-              title={exp.note || categoryLabel(exp.category)}
-              meta={
-                <>
-                  <TagPill>{categoryLabel(exp.category)}</TagPill>
-                  {/* `is_recurring` is the column name; it means work
-                      reimbursable, not a repeating expense. */}
-                  {exp.is_recurring && <TagPill tone="neutral">Reimbursable</TagPill>}
-                  <span>{formatDate(exp.date)}</span>
-                </>
-              }
-              amount={`\u2212${formatCurrency(exp.amount)}`}
-              onClick={() => openEditExpense(exp)}
-            />
-          ))}
-        </Card>
-      )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Expense">
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">Amount</label>
-            <input placeholder="0.00" type="number" inputMode="decimal" step="0.01" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className="form-input text-2xl font-bold text-center" required autoFocus />
+        {/* Scrolls sideways and bleeds off the right edge on purpose; the
+            pills never wrap or shrink. */}
+        <div
+          className="flex gap-2 overflow-x-auto scrollbar-none -mr-[18px] pr-[18px] pt-3 pb-1"
+          role="group"
+          aria-label="Filter by category"
+        >
+          <CategoryPill active={filter === 'all'} onClick={() => setFilter('all')}>All</CategoryPill>
+          {EXPENSE_CATEGORIES.map(c => (
+            <CategoryPill key={c.value} active={filter === c.value} onClick={() => setFilter(c.value)}>
+              {c.label}
+            </CategoryPill>
+          ))}
+        </div>
+
+        {showAll && (
+          <div className="flex flex-col gap-2 mt-3">
+            <DayPicker
+              year={selectedMonth.year}
+              month={selectedMonth.month}
+              selectedDay={selectedDay}
+              onSelectDay={setSelectedDay}
+              daysWithData={expDaysWithData}
+            />
+            <JumpToTodayButton
+              isCurrentMonth={isCurrentMonth}
+              selectedDay={selectedDay}
+              onJump={() => { goToCurrentMonth(); setSelectedDay(new Date().getDate()) }}
+            />
           </div>
-          <div className="form-group">
-            <label className="form-label">Category</label>
-            <div className="grid grid-cols-3 gap-2 mt-1">
-              {EXPENSE_CATEGORIES.map(c => (
-                <button key={c.value} type="button" onClick={() => setForm(f => ({ ...f, category: c.value }))}
-                  className={`p-3 rounded-lg border text-center transition-all duration-200 ${form.category === c.value ? 'border-primary bg-secondary text-secondary-foreground' : 'border-border bg-card-2 text-muted-foreground hover:text-foreground hover:border-primary/30'}`}>
-                  <span className="text-lg">{c.emoji}</span>
-                  <p className="text-xs mt-1 font-medium">{c.label}</p>
-                </button>
-              ))}
-            </div>
+        )}
+
+        {loading ? (
+          <div className="flex flex-col gap-2 mt-3">
+            {[0, 1, 2, 3].map(i => <Skeleton key={i} height={56} radius={14} />)}
           </div>
-          <div className="form-group">
-            <label className="form-label">Note</label>
-            <input placeholder="Note (optional)" value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className="form-input" />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Date</label>
-            <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="form-input" />
-          </div>
-          {/* Work reimbursable toggle */}
-          <div className="form-group">
-            <label
-              className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border transition-all"
-              style={{
-                borderColor: form.is_recurring ? 'var(--primary)' : 'var(--border)',
-                background: form.is_recurring ? 'var(--secondary)' : 'transparent',
-              }}
-            >
-              <input
-                type="checkbox"
-                role="switch"
-                aria-checked={form.is_recurring}
-                checked={form.is_recurring}
-                onChange={e => setForm(f => ({ ...f, is_recurring: e.target.checked }))}
-                className="sr-only"
-              />
-              <div
-                aria-hidden="true"
-                style={{
-                  width: 40,
-                  height: 22,
-                  borderRadius: 11,
-                  background: form.is_recurring ? 'var(--primary)' : 'var(--muted)',
-                  position: 'relative',
-                  transition: 'background 0.2s ease',
-                  flexShrink: 0,
-                }}
-              >
-                <div
-                  style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: '50%',
-                    background: 'var(--background)',
-                    position: 'absolute',
-                    top: 2,
-                    left: form.is_recurring ? 20 : 2,
-                    transition: 'left 0.2s ease',
-                    boxShadow: '0 1px 3px rgb(0 0 0 / 0.15)',
-                  }}
+        ) : visible.length === 0 ? (
+          <EmptyState
+            title={isCurrentMonth ? 'No expenses yet' : `No expenses in ${label}`}
+            desc={isCurrentMonth
+              ? 'Start tracking your spending to see where your money goes.'
+              : 'Try navigating to a different month.'}
+            action={isCurrentMonth ? <Button size="md" onClick={openAdd}>Add your first expense</Button> : null}
+          />
+        ) : (
+          <Group className="mt-1">
+            {visible.map(exp => {
+              const title = exp.note || categoryLabel(exp.category)
+              return (
+                <ListRow
+                  key={exp.id}
+                  divider={false}
+                  dot={exp.is_recurring ? DOT_CLAIM : DOT_OUT}
+                  title={<span className="font-semibold">{exp.is_recurring ? <Highlight>{title}</Highlight> : title}</span>}
+                  meta={
+                    <span className="text-[13px] min-w-0">
+                      {categoryLabel(exp.category)} · {formatDate(exp.date)}
+                      {/* `is_recurring` is the column name; it means work
+                          reimbursable, not a repeating expense. */}
+                      {exp.is_recurring && ' · reimbursable'}
+                    </span>
+                  }
+                  amount={<span className="font-bold">{`−${formatCurrency(exp.amount)}`}</span>}
+                  onClick={() => openEditExpense(exp)}
                 />
-              </div>
-              <div>
-                <p className="text-sm font-medium" style={{ color: form.is_recurring ? 'var(--secondary-foreground)' : 'var(--foreground)' }}>
-                  Work reimbursable
-                </p>
-                <p className="text-[11px]" style={{ color: form.is_recurring ? 'var(--secondary-foreground)' : 'var(--muted-foreground)', opacity: 0.7 }}>
-                  Tracked but won't count against your budget
-                </p>
-              </div>
-            </label>
-          </div>
-          <button type="submit" className="btn-primary w-full" style={{ padding: '12px 24px' }}>Save Expense</button>
+              )
+            })}
+          </Group>
+        )}
+      </section>
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add expense">
+        <form onSubmit={handleSubmit}>
+          <ExpenseFields form={form} setForm={setForm} idPrefix="add-expense" autoFocus />
+          <Button type="submit" full>Save expense</Button>
         </form>
       </Modal>
 
       {/* Edit Expense Modal */}
-      <Modal open={editModalOpen} onClose={() => { setEditModalOpen(false); setEditingExpense(null) }} title="Edit Expense">
+      <Modal open={editModalOpen} onClose={() => { setEditModalOpen(false); setEditingExpense(null) }} title="Edit expense">
         <form onSubmit={handleEditExpense}>
-          <div className="form-group">
-            <label className="form-label">Amount</label>
-            <input type="number" inputMode="decimal" step="0.01" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} className="form-input text-2xl font-bold text-center" required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Category</label>
-            <div className="grid grid-cols-3 gap-2 mt-1">
-              {EXPENSE_CATEGORIES.map(c => (
-                <button key={c.value} type="button" onClick={() => setEditForm(f => ({ ...f, category: c.value }))}
-                  className={`p-3 rounded-lg border text-center transition-all duration-200 ${editForm.category === c.value ? 'border-primary bg-secondary text-secondary-foreground' : 'border-border bg-card-2 text-muted-foreground hover:text-foreground hover:border-primary/30'}`}>
-                  <span className="text-lg">{c.emoji}</span>
-                  <p className="text-xs mt-1 font-medium">{c.label}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Note</label>
-            <input value={editForm.note} onChange={e => setEditForm(f => ({ ...f, note: e.target.value }))} className="form-input" placeholder="Note (optional)" />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Date</label>
-            <input type="date" value={editForm.date} onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))} className="form-input" />
-          </div>
-          <div className="form-group">
-            <label
-              className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border transition-all"
-              style={{
-                borderColor: editForm.is_recurring ? 'var(--primary)' : 'var(--border)',
-                background: editForm.is_recurring ? 'var(--secondary)' : 'transparent',
-              }}
-            >
-              <input type="checkbox" role="switch" aria-checked={editForm.is_recurring} checked={editForm.is_recurring} onChange={e => setEditForm(f => ({ ...f, is_recurring: e.target.checked }))} className="sr-only" />
-              <div aria-hidden="true" style={{ width: 40, height: 22, borderRadius: 11, background: editForm.is_recurring ? 'var(--primary)' : 'var(--muted)', position: 'relative', transition: 'background 0.2s ease', flexShrink: 0 }}>
-                <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--background)', position: 'absolute', top: 2, left: editForm.is_recurring ? 20 : 2, transition: 'left 0.2s ease', boxShadow: '0 1px 3px rgb(0 0 0 / 0.15)' }} />
-              </div>
-              <div>
-                <p className="text-sm font-medium" style={{ color: editForm.is_recurring ? 'var(--secondary-foreground)' : 'var(--foreground)' }}>Work reimbursable</p>
-                <p className="text-[11px]" style={{ color: editForm.is_recurring ? 'var(--secondary-foreground)' : 'var(--muted-foreground)', opacity: 0.7 }}>Tracked but won't count against your budget</p>
-              </div>
-            </label>
-          </div>
+          <ExpenseFields form={editForm} setForm={setEditForm} idPrefix="edit-expense" />
           <div className="flex gap-3">
-            <button type="button" onClick={handleDeleteFromEdit} className="btn-secondary flex-1" style={{ padding: '12px 24px', color: 'var(--destructive)', borderColor: 'var(--destructive)' }}>
+            <Button variant="secondary" onClick={handleDeleteFromEdit} className="flex-1 !text-danger !border-danger">
               Delete
-            </button>
-            <button type="submit" className="btn-primary flex-1" style={{ padding: '12px 24px' }}>
-              Save Changes
-            </button>
+            </Button>
+            <Button type="submit" className="flex-1">
+              Save changes
+            </Button>
           </div>
         </form>
       </Modal>
 
       {/* Monthly Summary Modal */}
-      <Modal open={summaryOpen} onClose={() => setSummaryOpen(false)} title={`${label} Summary`}>
+      <Modal open={summaryOpen} onClose={() => setSummaryOpen(false)} title={`${label} summary`}>
         <SummaryView
           monthExpenses={monthExpenses}
           monthTotal={monthTotal}
@@ -549,7 +559,7 @@ function SummaryView({ monthExpenses, monthTotal, onCategoryClick }) {
   if (sorted.length === 0) {
     return (
       <div className="text-center py-8">
-        <p className="text-muted-foreground text-sm">No expenses this month</p>
+        <p className="nb-hand text-[24px]">No expenses this month</p>
       </div>
     )
   }
@@ -557,54 +567,45 @@ function SummaryView({ monthExpenses, monthTotal, onCategoryClick }) {
   return (
     <div>
       {/* Total */}
-      <div style={{ textAlign: 'center', marginBottom: 24 }}>
-        <p className="stat-label">Total Spent</p>
-        <p className="stat-value" style={{ marginTop: 4 }}>{formatCurrency(monthTotal)}</p>
-        <p className="text-xs text-muted-foreground mt-1">{monthExpenses.length} transactions</p>
+      <div className="mb-5">
+        <p className="wi-label">Total spent</p>
+        <p className="nb-figure text-[44px] text-fg mt-1.5"><Amount value={monthTotal} /></p>
+        <p className="text-[13px] text-muted mt-1.5 tabular-nums">{monthExpenses.length} transactions</p>
       </div>
 
-      {/* Category bars */}
-      <div className="flex flex-col" style={{ gap: 12 }}>
+      {/* Category bars on the ruled lines */}
+      <Group>
         {sorted.map(([cat, data]) => {
           const pct = monthTotal > 0 ? (data.total / monthTotal) * 100 : 0
           return (
             <button
               key={cat}
+              type="button"
               onClick={() => onCategoryClick(cat)}
-              className="w-full text-left rounded-[12px] border border-border hover:border-primary/30 transition-all bg-card"
-              style={{ padding: '16px 20px', cursor: 'pointer' }}
+              className="w-full text-left py-3 min-h-11"
             >
-              <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
-                <div className="flex items-center" style={{ gap: 10 }}>
-                  <span style={{ fontSize: 22 }}>{getCategoryEmoji(cat)}</span>
-                  <div>
-                    <span className="text-[14px] font-semibold text-foreground capitalize">{cat}</span>
-                    <span className="text-[12px] text-muted-foreground ml-2">({data.count})</span>
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[16px] font-bold text-foreground">{formatCurrency(data.total)}</span>
-                  <span className="text-[12px] text-muted-foreground">{pct.toFixed(0)}%</span>
-                </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="min-w-0 truncate">
+                  <span className="text-[16px] font-semibold text-fg">{categoryLabel(cat)}</span>
+                  <span className="text-[13px] text-muted ml-2 tabular-nums">({data.count})</span>
+                </p>
+                <p className="shrink-0 tabular-nums">
+                  <span className="text-[16px] font-bold text-fg">{formatCurrency(data.total)}</span>
+                  <span className="text-[13px] text-muted ml-2">{pct.toFixed(0)}%</span>
+                </p>
               </div>
-              {/* Progress bar */}
-              <div className="bg-card-2 rounded-full overflow-hidden" style={{ height: 8, borderRadius: 4, marginBottom: data.recurring > 0 ? 10 : 0 }}>
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${pct}%`, background: 'var(--primary)', borderRadius: 4 }}
-                />
-              </div>
+              <MarkerBar value={pct / 100} tone="orange" className="mt-2" />
               {data.recurring > 0 && (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[13px] text-muted mt-1.5 tabular-nums">
                   {formatCurrency(data.recurring)} reimbursable · {formatCurrency(data.total - data.recurring)} out of pocket
                 </p>
               )}
             </button>
           )
         })}
-      </div>
+      </Group>
 
-      <p className="text-hint text-center mt-4">Tap a category to see the day-by-day breakdown</p>
+      <p className="nb-hand text-[19px] text-center mt-4">tap a category to see it day by day</p>
     </div>
   )
 }
@@ -624,40 +625,42 @@ function CategoryDrillDown({ expenses, onBack }) {
   return (
     <div>
       {/* Back button */}
-      <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-primary font-medium mb-4 hover:opacity-80 transition-opacity">
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+      <button type="button" onClick={onBack} className="flex items-center gap-1.5 min-h-11 -mt-2 mb-2 text-[15px] text-accent font-bold">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.4} stroke="currentColor" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
         </svg>
-        Back to Summary
+        Back to summary
       </button>
 
       {/* Total for this category */}
-      <div style={{ textAlign: 'center', marginBottom: 20 }}>
-        <p className="stat-value">{formatCurrency(total)}</p>
-        <p className="text-xs text-muted-foreground mt-1">{expenses.length} transaction{expenses.length !== 1 ? 's' : ''}</p>
+      <div className="mb-5">
+        <p className="nb-figure text-[44px] text-fg"><Amount value={total} /></p>
+        <p className="text-[13px] text-muted mt-1.5 tabular-nums">{expenses.length} transaction{expenses.length !== 1 ? 's' : ''}</p>
       </div>
 
       {/* Day-by-day entries */}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {Object.entries(byDate).map(([date, items]) => {
           const dayTotal = items.reduce((s, e) => s + Number(e.amount), 0)
           return (
             <div key={date}>
-              <div className="flex justify-between items-center mb-2">
-                <p className="stat-label">{date}</p>
-                <p className="text-xs font-semibold text-foreground">{formatCurrency(dayTotal)}</p>
+              <div className="flex justify-between items-baseline pb-1 border-b border-divider">
+                <p className="wi-label">{date}</p>
+                <p className="text-[13px] font-bold text-fg tabular-nums">{formatCurrency(dayTotal)}</p>
               </div>
-              <div className="flex flex-col gap-1.5">
+              <Group>
                 {items.map(e => (
-                  <div key={e.id} className="flex justify-between items-center py-2 px-3 rounded-lg bg-card-2">
-                    <div>
-                      <p className="text-sm text-foreground">{e.note || e.category}</p>
-                      {e.is_recurring && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground font-semibold uppercase tracking-wider">Reimbursable</span>}
+                  <div key={e.id} className="flex justify-between items-center gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-semibold text-fg truncate">
+                        {e.is_recurring ? <Highlight>{e.note || categoryLabel(e.category)}</Highlight> : (e.note || categoryLabel(e.category))}
+                      </p>
+                      {e.is_recurring && <p className="text-[13px] text-muted">Reimbursable</p>}
                     </div>
-                    <p className="text-sm font-semibold text-foreground">{formatCurrency(e.amount)}</p>
+                    <p className="shrink-0 text-[15px] font-bold text-fg tabular-nums">{formatCurrency(e.amount)}</p>
                   </div>
                 ))}
-              </div>
+              </Group>
             </div>
           )
         })}
