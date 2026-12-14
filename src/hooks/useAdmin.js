@@ -144,3 +144,46 @@ export function useAdminUserRecent(targetUserId, daysBack = 14) {
 
   return { activity, loading, error }
 }
+
+/**
+ * Map of user_id → paused for every account. Admin-only via the RLS
+ * policy on user_profiles (admin can read all rows). Fails soft to an
+ * empty map, e.g. before supabase-maintenance-pause-migration.sql has run.
+ */
+export function useAdminPausedMap() {
+  const [paused, setPaused] = useState({})
+
+  const refetch = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .select('user_id, paused')
+    if (error) {
+      // eslint-disable-next-line no-console
+      console.warn('[admin paused map] fetch failed:', error.message)
+      setPaused({})
+      return
+    }
+    setPaused(Object.fromEntries((data || []).map(r => [r.user_id, r.paused === true])))
+  }, [])
+
+  useEffect(() => { refetch() }, [refetch])
+
+  return { paused, refetch }
+}
+
+/**
+ * Pause or un-pause an account for maintenance. Admin-only — the
+ * admin_set_user_paused RPC enforces is_admin() server-side and refuses
+ * to pause the owner.
+ */
+export async function adminSetUserPaused(targetUserId, isPaused) {
+  if (!targetUserId) throw new Error('Missing user id')
+  const { error } = await supabase.rpc('admin_set_user_paused', {
+    target_user_id: targetUserId,
+    is_paused: !!isPaused,
+  })
+  if (error) {
+    if (/unauthorized/i.test(error.message)) throw new Error('Only the admin can pause accounts')
+    throw new Error(error.message)
+  }
+}
