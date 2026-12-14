@@ -14,7 +14,7 @@ import { formatCurrency, getToday } from '../lib/helpers'
 import { isDiscretionary } from '../lib/financeReconciliation'
 import { openQuickAdd } from '../lib/quickAdd'
 import {
-  PACE_LABEL, goalProgress, greeting, money, monthPace, spendCurve, todaySentence, upcomingBills,
+  PACE_LABEL, goalProgress, greeting, money, monthPace, spendCurve, upcomingBills,
 } from '../lib/today'
 
 // Today (redesign D × C: notebook words, printed numbers, colour cards).
@@ -34,6 +34,14 @@ function shortDate(d) {
   const weekday = d.toLocaleDateString('en-CA', { weekday: 'long' })
   const month = d.toLocaleDateString('en-CA', { month: 'short' }).replace('.', '')
   return `${weekday}, ${d.getDate()} ${month}`
+}
+
+// A plan day named after the weekday ("Monday") tells you nothing on a
+// Monday, so those read as "Training"; real names ("Push day") stay.
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+function sessionLabel(label) {
+  const l = (label || '').trim()
+  return !l || WEEKDAYS.includes(l.toLowerCase()) ? 'Training' : l
 }
 
 function Amount({ value }) {
@@ -105,7 +113,7 @@ export default function Dashboard() {
   const { username } = useAuth()
   const { hasFeature, loading: featuresLoading } = useFeatures()
 
-  const { expenses, todayTotal, monthlyTotal, loading: expLoading } = useExpenses()
+  const { expenses, monthlyTotal, loading: expLoading } = useExpenses()
   const { todayLogs, todayCalories, loading: foodLoading } = useFoodLogs()
   const { discretionary, recurring, loading: budgetLoading } = useBudget()
   const { dayTemplate, allDone, completedCount, totalCount, hasTemplates, loading: workoutLoading } = useWorkoutLogs()
@@ -128,15 +136,8 @@ export default function Dashboard() {
   )
 
   const training = showWorkout && hasTemplates
-    ? { rest: totalCount === 0, done: totalCount > 0 && allDone, label: dayTemplate?.day_label }
+    ? { rest: totalCount === 0, done: totalCount > 0 && allDone, label: sessionLabel(dayTemplate?.day_label) }
     : null
-
-  const sentence = todaySentence({
-    pace: showMoney ? pace : null,
-    spentToday: todayTotal,
-    nextBill: showMoney ? bills[0] : null,
-    training,
-  })
 
   // The two colour tiles under the money card: training (or the body
   // goal on a rest day / without a plan) in sage, savings in mustard.
@@ -173,7 +174,7 @@ export default function Dashboard() {
   if (training && !training.rest) {
     plan.push({
       key: 'training',
-      title: dayTemplate?.day_label ? `${dayTemplate.day_label} session` : "Today's session",
+      title: training.label === 'Training' ? "Today's session" : `${training.label} session`,
       detail: `${completedCount} of ${totalCount} exercises`,
       done: training.done, onClick: () => navigate('/body/training'),
     })
@@ -223,7 +224,6 @@ export default function Dashboard() {
           avatarInitial={name ? name.charAt(0) : undefined}
           onAvatar={() => navigate('/me')}
         />
-        {!loading && sentence && <p className="text-[16px] leading-[1.55] text-fg-2 mt-3 max-w-[40ch]">{sentence}</p>}
       </div>
 
       {loading ? (

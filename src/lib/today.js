@@ -114,46 +114,6 @@ export function goalProgress(start, current, target) {
 }
 
 /**
- * The plain-sentence summary at the top of Today: how Vita talks to you.
- * Each part is optional; only what the person has set up is mentioned.
- */
-export function todaySentence({ pace, spentToday, nextBill, training }) {
-  const parts = []
-
-  if (pace?.ready) {
-    const out = formatCurrency(spentToday)
-    if (pace.status === 'over') {
-      parts.push(`You're ${money(-pace.left)} over this month's spending money.`)
-    } else if (spentToday <= 0) {
-      parts.push(pace.status === 'ahead'
-        ? 'Nothing out today, which helps: the month is running a little fast.'
-        : `Nothing out today, and the month is ${PACE_LABEL[pace.status]}.`)
-    } else if (pace.status === 'under') {
-      parts.push(`Only ${out} out today and well under pace.`)
-    } else if (pace.status === 'on') {
-      parts.push(`${out} out today, right on pace.`)
-    } else {
-      parts.push(`${out} out today, and the month is running a little fast.`)
-    }
-  }
-
-  if (nextBill) {
-    // Bills come out of income before the spending money is worked out,
-    // so "set aside" is only true once a budget exists.
-    const lands = `${nextBill.name} of ${money(nextBill.amount)} lands ${inDays(nextBill.days)}`
-    parts.push(pace?.ready ? `${lands} and is already set aside.` : `${lands}.`)
-  }
-
-  if (training) {
-    if (training.rest) parts.push("It's a rest day, so go easy.")
-    else if (training.done) parts.push('Training is done for today.')
-    else if (training.label) parts.push(`${training.label} is on today.`)
-  }
-
-  return parts.join(' ')
-}
-
-/**
  * The month's spending as a line for the Today card: one point per day
  * from the 1st to today, x = share of the month gone, y = share of the
  * spending money used (capped at 1.15 so an overspend stays on the card).
