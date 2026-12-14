@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  AppHeader, AreaChart, Card, EmptyState, IconButton, ProgressRing,
+  AppHeader, AreaChart, Button, Card, EmptyState, IconButton, ProgressRing,
   SectionHeader, SegmentedControl, Skeleton, StatTile, TagPill, WeekRow,
 } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -14,6 +14,8 @@ import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
 import { useUnsortedCount } from '../hooks/useWorkSort'
 import { formatCurrency } from '../lib/helpers'
+import { supabase } from '../lib/supabase'
+import { readSetupFlags, setupProgress, setupSteps, writeSetupFlag } from '../lib/setup'
 
 // "SATURDAY, 31 OCTOBER" — the mockup's caption. Built from parts because
 // no single locale gives weekday-comma-day-month in that order.
@@ -30,6 +32,53 @@ function SettingsIcon() {
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
+  )
+}
+
+// Leads a new person to the guided setup until it's done or they hide it.
+// Light queries only: one row each is enough to know if any exist.
+function SetupCard({ userId, onContinue }) {
+  const [state, setState] = useState(null) // { progress } once loaded
+  const [hidden, setHidden] = useState(() => readSetupFlags(userId).dismissed)
+
+  useEffect(() => {
+    if (!userId || hidden) return
+    let alive = true
+    Promise.all([
+      supabase.from('money_accounts').select('id').limit(1),
+      supabase.from('money_transactions').select('id').limit(1),
+      supabase.from('connections').select('provider,category,settings'),
+    ]).then(([a, t, c]) => {
+      if (!alive || a.error || t.error || c.error) return
+      const flags = readSetupFlags(userId)
+      const steps = setupSteps({ accounts: a.data, transactions: t.data, connections: c.data, skipped: { work: flags.workSkipped } })
+      setState({ progress: setupProgress(steps) })
+    })
+    return () => { alive = false }
+  }, [userId, hidden])
+
+  if (!userId || hidden || !state || state.progress.complete) return null
+  const { done, total, next } = state.progress
+  const hide = () => { writeSetupFlag(userId, 'dismissed', true); setHidden(true) }
+
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[17px] font-semibold text-fg">Finish setting up Vita</p>
+          <p className="text-xs text-muted mt-0.5">{done} of {total} done{next ? ` · Next: ${next.title}` : ''}</p>
+        </div>
+        <button type="button" onClick={hide} className="shrink-0 min-h-[44px] -my-3 px-1 text-xs font-semibold text-muted">
+          Hide
+        </button>
+      </div>
+      <div className="flex gap-1.5 mt-3" aria-hidden="true">
+        {Array.from({ length: total }).map((_, i) => (
+          <span key={i} className={`h-1.5 flex-1 rounded-full ${i < done ? 'bg-accent' : 'bg-card-2'}`} />
+        ))}
+      </div>
+      <Button className="mt-3" size="md" full onClick={onContinue}>Continue</Button>
+    </Card>
   )
 }
 
@@ -168,7 +217,7 @@ function WeightCard({ onViewAll }) {
 
 export default function Dashboard() {
   const navigate = useNavigate()
-  const { username } = useAuth()
+  const { username, user } = useAuth()
   const { hasFeature, loading: featuresLoading } = useFeatures()
   const [range, setRange] = useState('today')
 
@@ -248,6 +297,8 @@ export default function Dashboard() {
           {showWorkout && weekRow.length > 0 && (
             <WeekRow days={weekRow} onSelect={() => navigate('/body/training')} />
           )}
+
+          {showMoney && user?.id && <SetupCard key={user.id} userId={user.id} onContinue={() => navigate('/setup')} />}
 
           {showMoney && <SortNudge onClick={() => navigate('/money/sort')} />}
 

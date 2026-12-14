@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AppHeader, BottomSheet, Button, Card, ListRow, SectionHeader, TagPill } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
+import BankCsvSheet from '../components/connect/BankCsvSheet'
 import EmailAlertsSheet from '../components/connect/EmailAlertsSheet'
 import { useMoneyHub } from '../hooks/useMoneyHub'
 import { useConnections } from '../hooks/useConnections'
@@ -57,6 +58,8 @@ export default function MoneyHub() {
     .map(c => providerById(c.provider))
     .find(p => p?.method === 'email' && p.status === 'ready') || null
   const bankName = bank?.name || null
+  // Fed by bank files instead of live alerts.
+  const fileBank = !bank && connections.some(c => providerById(c.provider)?.method === 'csv')
   const [, tick] = useState(0)
   const [sheet, setSheet] = useState(null) // {type, item}
   const [pulse, setPulse] = useState(false)
@@ -99,7 +102,7 @@ export default function MoneyHub() {
       className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
     >
-      <AppHeader title="Money hub" caption={bank ? `${bankName} alerts connected` : 'Connect your bank to go live'} />
+      <AppHeader title="Money hub" caption={bank ? `${bankName} alerts connected` : fileBank ? 'Updated from your bank files' : 'Connect your bank to go live'} />
 
       {/* Balance hero */}
       {chequing ? (
@@ -108,7 +111,7 @@ export default function MoneyHub() {
             <p className="text-[13px] text-muted">{chequing.name}</p>
             <span className="flex items-center gap-1.5 text-xs text-muted">
               <span className={`w-2 h-2 rounded-full ${connected ? 'bg-[#34D399]' : 'bg-muted-2'} ${pulse ? 'animate-ping' : ''}`} />
-              {connected ? `Live · updated ${updated || 'when the next alert lands'}` : 'Manual'}
+              {connected ? `Live · updated ${updated || 'when the next alert lands'}` : fileBank ? 'From files' : 'Manual'}
             </span>
           </div>
           <p className={`text-[38px] font-bold tracking-[-0.02em] tabular-nums leading-tight mt-1 ${balance < 0 ? 'text-danger' : 'text-fg'} ${pulse ? 'transition-colors' : ''}`}>
@@ -228,6 +231,19 @@ export default function MoneyHub() {
             Make a new script
           </Button>
         </Card>
+      ) : fileBank ? (
+        <Card>
+          <p className="text-[15px] font-semibold text-fg">Bring your bank up to date</p>
+          <p className="text-sm text-muted mt-1">
+            Download a newer file from your bank and import it. Anything already here is skipped.
+          </p>
+          <Button className="mt-3" size="md" full onClick={() => setSheet({ type: 'csv' })}>
+            Import a newer file
+          </Button>
+          <button type="button" onClick={() => navigate('/me/connections')} className="mt-2 w-full text-center text-sm text-muted underline underline-offset-2">
+            Set up live alerts instead
+          </button>
+        </Card>
       ) : (
         <Card>
           <p className="text-[15px] font-semibold text-fg">Connect your bank</p>
@@ -240,6 +256,7 @@ export default function MoneyHub() {
         </Card>
       )}
 
+      <BankCsvSheet open={sheet?.type === 'csv'} onClose={close} accounts={accounts} onImported={() => hub.refetch()} />
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} bankName={bankName} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
       <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} />

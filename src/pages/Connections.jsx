@@ -130,9 +130,14 @@ export default function Connections() {
       className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
     >
-      <button type="button" onClick={() => navigate('/me')} className="self-start min-h-[44px] -my-2 text-sm font-semibold text-accent">
-        ‹ Me
-      </button>
+      <div className="flex items-center justify-between -my-2">
+        <button type="button" onClick={() => navigate('/me')} className="min-h-[44px] text-sm font-semibold text-accent">
+          ‹ Me
+        </button>
+        <button type="button" onClick={() => navigate('/setup')} className="min-h-[44px] text-sm font-semibold text-accent">
+          Guided setup
+        </button>
+      </div>
       <AppHeader title="Connections" caption="Link the services that feed Vita" />
 
       {error && <p className="text-sm text-danger">{error}</p>}
