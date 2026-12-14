@@ -127,9 +127,12 @@ export async function sha256Hex(s) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function gmailScript({ url, token }) {
+// senders: the email domains of the person's connected alert banks
+// (see emailSenders in connectors.js).
+export function gmailScript({ url, token, senders = ['cibc.com', 'cibc.ca', 'interac.ca'] }) {
+  const query = `from:(${senders.join(' OR ')}) newer_than:2d`
   return `// Vita · bank alerts sync. Runs in your own Google account.
-// Sends new CIBC / Interac alert emails to your Vita money hub every 5 minutes.
+// Sends new bank alert emails to your Vita money hub every 5 minutes.
 const VITA_URL = '${url}';
 const VITA_TOKEN = '${token}';
 
@@ -137,7 +140,7 @@ function syncToVita() {
   const props = PropertiesService.getUserProperties();
   const last = Number(props.getProperty('lastSync') || 0);
   const since = last ? last - 15 * 60 * 1000 : Date.now() - 2 * 24 * 3600 * 1000;
-  const threads = GmailApp.search('from:(cibc.com OR cibc.ca OR interac.ca) newer_than:2d', 0, 50);
+  const threads = GmailApp.search('${query}', 0, 50);
   const messages = [];
   threads.forEach(function (t) {
     t.getMessages().forEach(function (m) {

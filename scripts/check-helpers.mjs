@@ -2,6 +2,7 @@
 // yet — run with `npm run check:helpers`.
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
+import { emailSenders, isPayDeposit, workNotesName } from '../src/lib/connectors.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -100,6 +101,20 @@ check('status: claimed then a payday passes → in that pay', () => {
 check('notes: "(work)" comes off when marked personal', () => {
   assert.equal(stripWorkTag('Uber ride (work)'), 'Uber ride')
   assert.equal(merchantKey('Michaels Woodbridge'), merchantKey('MICHAELS woodbridge (work)'))
+})
+
+check('connectors: pay keywords, senders, work notes name', () => {
+  const s = { keywords: ['Payroll', 'Acme Ltd'] }
+  assert.equal(isPayDeposit({ direction: 'in', merchant: 'PAYROLL DEP' }, s), true)
+  assert.equal(isPayDeposit({ direction: 'in', merchant: 'acme ltd' }, s), true)
+  assert.equal(isPayDeposit({ direction: 'out', merchant: 'Payroll' }, s), false)
+  assert.equal(isPayDeposit({ direction: 'in', merchant: 'E-Transfer' }, s), false)
+  assert.equal(isPayDeposit({ direction: 'in', merchant: 'Payroll' }, { keywords: [] }), false)
+  assert.deepEqual(emailSenders([{ provider: 'cibc', category: 'bank' }, { provider: 'bank_csv', category: 'bank' }]), ['cibc.com', 'cibc.ca', 'interac.ca'])
+  assert.deepEqual(emailSenders([{ provider: 'td', category: 'bank' }]), [])
+  assert.equal(workNotesName([{ provider: 'wheniwork', category: 'work' }]), 'When I Work')
+  assert.equal(workNotesName([{ provider: 'work_notes', category: 'work' }]), 'your work notes')
+  assert.equal(workNotesName([]), 'your work notes')
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)
