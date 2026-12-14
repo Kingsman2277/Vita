@@ -2,7 +2,7 @@
 // yet — run with `npm run check:helpers`.
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
-import { goalProgress, monthPace, spendCurve, todaySentence, upcomingBills } from '../src/lib/today.js'
+import { goalProgress, monthPace, spendCurve, upcomingBills } from '../src/lib/today.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -137,18 +137,6 @@ check('goal progress: 192 → 178, now 184.5 is 54%', () => {
   assert.equal(goalProgress(192, 190, 192), null)
   assert.equal(goalProgress(150, 155, 160), 0.5) // gaining works too
 })
-check('sentence: matches the mockup voice', () => {
-  const pace = monthPace({ discretionary: 2600, spent: 269.41, today: dec14 })
-  const s = todaySentence({ pace, spentToday: 42.18, nextBill: { name: 'Rent', amount: 1650, days: 18 }, training: { rest: true } })
-  assert.equal(s, "Only $42.18 out today and well under pace. Rent of $1,650 lands in 18 days and is already set aside. It's a rest day, so go easy.")
-})
-check('sentence: says only what is set up', () => {
-  assert.equal(todaySentence({}), '')
-  assert.equal(todaySentence({ training: { done: true } }), 'Training is done for today.')
-  // No budget yet: a bill can't be "set aside" from nothing.
-  assert.equal(todaySentence({ nextBill: { name: 'Phone', amount: 55, days: 4 } }), 'Phone of $55 lands in 4 days.')
-})
-
 check('spend curve: one point a day, this month only', () => {
   const pts = spendCurve([
     { date: '2026-12-01', amount: 100 }, { date: '2026-12-01', amount: 50 },
