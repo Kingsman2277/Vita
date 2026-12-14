@@ -144,7 +144,10 @@ export default function MoneyHub() {
       <Card>
         <div id="owed" />
         <SectionHeader title="Still owed to you" action={{ label: 'Add', onClick: () => setSheet({ type: 'owed', item: null }) }} />
-        <p className="text-[28px] font-bold text-fg tabular-nums mt-1">{formatCurrency(owedInfo.total)}</p>
+        <p className="text-[28px] font-bold text-fg tabular-nums mt-1">
+          {formatCurrency(owedInfo.total)}
+          {owedInfo.otherCurrency > 0 && <span className="text-sm font-semibold text-muted"> + {owedInfo.otherCurrency} in another currency</span>}
+        </p>
         {Object.keys(owedInfo.byBusiness).length > 1 && (
           <div className="flex flex-wrap gap-1.5 mt-2">
             {Object.entries(owedInfo.byBusiness).map(([b, v]) => (
@@ -160,7 +163,7 @@ export default function MoneyHub() {
               icon="⏳"
               title={o.who}
               meta={<><TagPill>{o.business || 'Other'}</TagPill><span className="truncate">{o.what || ''}{o.due_on ? ` · due ${shortDate(o.due_on)}` : ''}</span></>}
-              amount={formatCurrency(o.amount)}
+              amount={!o.currency || o.currency === 'CAD' ? formatCurrency(o.amount) : `${o.currency} ${Number(o.amount).toFixed(2)}`}
               onClick={() => setSheet({ type: 'owed', item: o })}
             />
           ))}

@@ -21,8 +21,8 @@ async function sha256Hex(s: string) {
 // Remove anything that looks like an account or card number fragment.
 function scrub(s: string) {
   return s
-    .replace(/(ending|ending in|ends in|last four|account|card)\s*(digits)?\s*[:#]?\s*[*xX•\d][*xX•\d\s-]{2,}/gi, "$1 ••••")
-    .replace(/\b\d[\d\s-]{6,}\d\b/g, "••••")
+    .replace(/(ending|ending in|ends in|last four|account|card)\s*(digits)?\s*[:#]?\s*[*xX•\d][*xX•\d\s-]{2,}/gi, "$1 •••• ")
+    .replace(/\b\d[\d\s-]{6,}\d\b/g, "•••• ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 200);
@@ -42,6 +42,7 @@ function parse(subject: string, body: string) {
 
   let merchant: string | null = null;
   const m =
+    text.match(/([A-Z][A-Za-z.'\- ]{1,40}?) sent you/) ||
     text.match(/\bat\s+([A-Z0-9][A-Za-z0-9&'.*#\- ]{1,40}?)(?:\s+on\s|\s+for\s|\.|,|\n)/) ||
     text.match(/\bfrom\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+has\s|\s+sent\s|\.|,|\n)/) ||
     text.match(/\bto\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+was\s|\s+on\s|\.|,|\n)/);

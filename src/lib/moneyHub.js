@@ -74,13 +74,16 @@ export function safeToSpend(balance, bills, owing) {
 
 export function owedTotals(owed) {
   const open = owed.filter(o => o.status === 'open')
-  const total = fromCents(open.reduce((s, o) => s + toCents(o.amount), 0))
+  // The headline total is in CAD; other currencies are listed on their row.
+  const cad = open.filter(o => !o.currency || o.currency === 'CAD')
+  const total = fromCents(cad.reduce((s, o) => s + toCents(o.amount), 0))
+  const otherCurrency = open.length - cad.length
   const byBusiness = {}
-  for (const o of open) {
+  for (const o of cad) {
     const k = o.business || 'Other'
     byBusiness[k] = fromCents(toCents(byBusiness[k] || 0) + toCents(o.amount))
   }
-  return { open, total, byBusiness }
+  return { open, total, byBusiness, otherCurrency }
 }
 
 // Plain, short flags. Each one says what happened and what to look at.
