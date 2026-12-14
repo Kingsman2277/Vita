@@ -132,7 +132,7 @@ export default function Sort() {
     }
   }
 
-  // Deep link: /sort?import=1 opens the import sheet once.
+  // Deep link: ?import=1 (e.g. /money/sort?import=1) opens the import sheet once.
   useEffect(() => {
     if (params.get('import') !== '1') return
     setSheet({ type: 'import' })
