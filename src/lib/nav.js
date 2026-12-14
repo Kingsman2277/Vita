@@ -6,6 +6,7 @@
 import { BodyIcon, FinanceIcon, HomeIcon, MeIcon } from '../components/NavIcons'
 
 export const MONEY_SEGMENTS = [
+  { value: 'hub',      label: 'Hub',      feature: 'finance' },
   { value: 'expenses', label: 'Expenses', feature: 'finance' },
   { value: 'budget',   label: 'Budget',   feature: 'budget' },
   { value: 'insights', label: 'Insights', feature: 'summary' },
