@@ -12,6 +12,7 @@ import { useBudget } from '../hooks/useBudget'
 import { useWorkoutLogs } from '../hooks/useWorkoutLogs'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
+import { useUnsortedCount } from '../hooks/useWorkSort'
 import { formatCurrency } from '../lib/helpers'
 
 // "SATURDAY, 31 OCTOBER" — the mockup's caption. Built from parts because
@@ -29,6 +30,24 @@ function SettingsIcon() {
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
+  )
+}
+
+// Shows only when something is waiting for a personal-or-work call.
+function SortNudge({ onClick }) {
+  const count = useUnsortedCount()
+  if (!count) return null
+  return (
+    <Card onClick={onClick} padding="sm" aria-label={`${count} transactions to sort as personal or work`}>
+      <div className="flex items-center gap-3">
+        <span className="w-10 h-10 shrink-0 rounded-[12px] bg-accent-soft grid place-items-center text-lg" aria-hidden="true">↔</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-fg">{count} transaction{count === 1 ? '' : 's'} to sort</span>
+          <span className="block text-xs text-muted">Swipe each one: personal or work</span>
+        </span>
+        <span className="text-muted" aria-hidden="true">›</span>
+      </div>
+    </Card>
   )
 }
 
@@ -229,6 +248,8 @@ export default function Dashboard() {
           {showWorkout && weekRow.length > 0 && (
             <WeekRow days={weekRow} onSelect={() => navigate('/body/training')} />
           )}
+
+          {showMoney && <SortNudge onClick={() => navigate('/money/sort')} />}
 
           {showMoney && <MoneyCard onClick={() => navigate('/money/expenses')} />}
 
