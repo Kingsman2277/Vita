@@ -1,9 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  AppHeader, AreaChart, Card, EmptyState, IconButton, ProgressRing,
-  SectionHeader, SegmentedControl, Skeleton, StatTile, TagPill, WeekRow,
-} from '../components/ui'
+import { AppHeader, Button, Gauge, ListRow, PlanRow, SectionHeader, Skeleton } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
@@ -13,156 +10,82 @@ import { useWorkoutLogs } from '../hooks/useWorkoutLogs'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
 import { useUnsortedCount } from '../hooks/useWorkSort'
-import { formatCurrency } from '../lib/helpers'
+import { formatCurrency, getToday } from '../lib/helpers'
+import { openQuickAdd } from '../lib/quickAdd'
+import {
+  PACE_LABEL, dateCaption, goalProgress, greeting, inDays, money, monthPace, todaySentence, upcomingBills,
+} from '../lib/today'
 
-// "SATURDAY, 31 OCTOBER" — the mockup's caption. Built from parts because
-// no single locale gives weekday-comma-day-month in that order.
-function longCaption(date) {
-  const weekday = date.toLocaleDateString('en-CA', { weekday: 'long' })
-  const day = date.getDate()
-  const month = date.toLocaleDateString('en-CA', { month: 'long' })
-  return `${weekday}, ${day} ${month}`.toUpperCase()
+// Today (Warm Instrument, redesign step 2).
+// A plain sentence that answers "how am I doing", one raised panel with the
+// month's spending gauge, then today's plan and what's coming up.
+
+const DOT = { wealth: 'var(--wi-orange-fill)', health: 'var(--wi-sage-fill)', vision: 'var(--wi-mustard-fill)' }
+
+function mealNow(date = new Date()) {
+  const h = date.getHours()
+  if (h < 11) return 'breakfast'
+  if (h < 16) return 'lunch'
+  return 'dinner'
 }
 
-function SettingsIcon() {
+function Amount({ value, className = '' }) {
+  // Cents step back (spec page 5).
+  const [whole, cents] = formatCurrency(value).split('.')
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
+    <span className={`tabular-nums ${className}`}>
+      {whole}<span className="text-[0.55em] text-muted">.{cents}</span>
+    </span>
   )
 }
 
-// Shows only when something is waiting for a personal-or-work call.
-function SortNudge({ onClick }) {
-  const count = useUnsortedCount()
-  if (!count) return null
+function Stat({ value, label, dot, onClick }) {
   return (
-    <Card onClick={onClick} padding="sm" aria-label={`${count} transactions to sort as personal or work`}>
-      <div className="flex items-center gap-3">
-        <span className="w-10 h-10 shrink-0 rounded-[12px] bg-accent-soft grid place-items-center text-lg" aria-hidden="true">↔</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold text-fg">{count} transaction{count === 1 ? '' : 's'} to sort</span>
-          <span className="block text-xs text-muted">Swipe each one: personal or work</span>
-        </span>
-        <span className="text-muted" aria-hidden="true">›</span>
-      </div>
-    </Card>
+    <button type="button" onClick={onClick} className="flex-1 min-w-0 flex flex-col items-center gap-1 py-1 rounded-[14px] active:bg-card-2/60">
+      <span className="text-[24px] font-semibold text-fg tabular-nums leading-none">{value}</span>
+      <span className="flex items-center gap-1.5 text-[15px] text-muted truncate max-w-full">
+        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dot }} aria-hidden="true" />
+        {label}
+      </span>
+    </button>
   )
 }
 
-function MoneyCard({ onClick }) {
-  const { monthlyTotal } = useExpenses()
-  const { discretionary } = useBudget()
-
-  if (!(discretionary > 0)) {
+function SpendPanel({ pace, stats, onSetup }) {
+  if (!pace.ready) {
     return (
-      <Card onClick={onClick}>
-        <p className="text-xs font-medium text-muted">Discretionary left</p>
-        <p className="text-[17px] font-semibold text-fg mt-1">Set up your budget</p>
-        <p className="text-xs text-muted mt-1">Add your income and savings to track what's left.</p>
-      </Card>
+      <section className="bg-card rounded-card shadow-panel p-6 text-center">
+        <p className="text-[15px] text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>Left to spend</p>
+        <p className="text-[24px] text-fg mt-1">Set up your budget</p>
+        <p className="text-[16px] text-muted mt-1 mb-5 max-w-[30ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
+        <Button size="md" onClick={onSetup}>Set up budget</Button>
+      </section>
     )
   }
 
-  const left = discretionary - monthlyTotal
-  const leftRatio = left / discretionary
-
-  // "On track" compares how much budget is left against how much of the
-  // month is left: ahead of the calendar is on track, behind it is not.
-  const now = new Date()
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  const monthRemaining = (daysInMonth - now.getDate() + 1) / daysInMonth
-  const over = left < 0
-  const onTrack = leftRatio >= monthRemaining
+  const tone = pace.status === 'over' ? 'danger' : 'accent'
+  const label = `Left to spend ${formatCurrency(pace.left)}. Spent ${Math.round(pace.spentRatio * 100)} percent of the month's spending money; pace is ${Math.round(pace.paceRatio * 100)} percent.`
 
   return (
-    <Card onClick={onClick} aria-label={`Discretionary left: ${formatCurrency(left)}. Tap for details.`}>
-      <div className="flex items-center gap-4">
-        <ProgressRing
-          value={Math.max(0, leftRatio)}
-          label={`${Math.max(0, Math.round(leftRatio * 100))}%`}
-          sub="left"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted truncate">
-              Discretionary left · {now.toLocaleDateString('en-CA', { month: 'short' })}
-            </p>
-            <TagPill tone={onTrack && !over ? 'accent' : 'neutral'}>
-              {over ? 'Over' : onTrack ? 'On track' : 'Behind'}
-            </TagPill>
-          </div>
-          <p className={`text-[28px] font-bold tracking-[-0.02em] tabular-nums leading-tight mt-1 ${over ? 'text-danger' : 'text-fg'}`}>
-            {formatCurrency(left)}
-          </p>
-          <p className="text-[13px] text-muted mt-0.5">
-            {formatCurrency(monthlyTotal)} spent of {formatCurrency(discretionary)}
-          </p>
+    <section className="bg-card rounded-card shadow-panel px-5 pt-5 pb-4">
+      <Gauge value={pace.spentRatio} marker={pace.paceRatio} tone={tone} label={label} className="max-w-[320px] mx-auto">
+        <p className="text-[15px] font-semibold text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>
+          {pace.left < 0 ? 'Over by' : 'Left to spend'}
+        </p>
+        <p className={`text-[46px] leading-none tracking-[-0.02em] ${pace.left < 0 ? 'text-danger' : 'text-fg'}`}>
+          <Amount value={Math.abs(pace.left)} />
+        </p>
+      </Gauge>
+      <p className="flex items-center justify-center gap-2 text-[16px] text-muted mt-3">
+        <span className="w-2.5 h-2.5 rounded-full" style={{ background: pace.status === 'ahead' || pace.status === 'over' ? 'var(--wi-orange-fill)' : 'var(--wi-sage-fill)' }} aria-hidden="true" />
+        Day {pace.day} of {pace.daysInMonth} · {PACE_LABEL[pace.status]}
+      </p>
+      {stats.length > 0 && (
+        <div className="flex gap-1 mt-4 pt-4 border-t border-divider">
+          {stats.map(s => <Stat key={s.label} {...s} />)}
         </div>
-      </div>
-    </Card>
-  )
-}
-
-function WeightCard({ onViewAll }) {
-  const { logs } = useWeightLogs()
-  const { bodyGoal } = useGoals()
-
-  const series = useMemo(() => {
-    const cutoff = new Date()
-    cutoff.setDate(cutoff.getDate() - 60)
-    return logs
-      .filter(l => new Date(`${l.date}T00:00:00`) >= cutoff)
-      .map(l => ({ d: l.date.slice(5), lb: Number(l.weight) }))
-      .filter(p => isFinite(p.lb))
-  }, [logs])
-
-  if (series.length === 0) {
-    return (
-      <Card>
-        <SectionHeader title="Weight trend" />
-        <EmptyState
-          icon="⚖️"
-          title="No weights logged"
-          desc="Log a weight from the + button to start a trend."
-        />
-      </Card>
-    )
-  }
-
-  const target = Number(bodyGoal?.target_weight)
-  const latest = series[series.length - 1].lb
-
-  // Slope over the window, expressed per week — enough for a one-line
-  // summary without pulling in the full pace model.
-  let perWeek = null
-  if (series.length >= 2) {
-    const first = series[0].lb
-    const days = Math.max(1, (logs.length && series.length) ? series.length - 1 : 1)
-    perWeek = ((latest - first) / days) * 7
-  }
-
-  const parts = [`${latest.toFixed(1)} lb`]
-  if (perWeek != null && isFinite(perWeek)) {
-    parts.push(`${perWeek < 0 ? '−' : '+'}${Math.abs(perWeek).toFixed(1)} lb/wk`)
-  }
-  if (isFinite(target)) parts.push(`on pace for ${target}`)
-
-  return (
-    <Card>
-      <SectionHeader title="Weight trend" action={onViewAll && { label: 'View all', onClick: onViewAll }} />
-      <p className="text-[13px] text-muted mt-1">{parts.join(' · ')}</p>
-      <AreaChart
-        data={series}
-        xKey="d"
-        yKey="lb"
-        showAxis={false}
-        height={140}
-        refLine={isFinite(target) ? { y: target } : undefined}
-        className="mt-3"
-      />
-    </Card>
+      )}
+    </section>
   )
 }
 
@@ -170,122 +93,141 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const { username } = useAuth()
   const { hasFeature, loading: featuresLoading } = useFeatures()
-  const [range, setRange] = useState('today')
 
-  const { expenses, todayTotal, loading: expLoading } = useExpenses()
-  const { logs: foodLogs, todayCalories, todayProtein, todayCarbs, todayFat, loading: foodLoading } = useFoodLogs()
-  const { loading: budgetLoading } = useBudget()
-  const { streak, weekRow, completedCount, totalCount, loading: workoutLoading } = useWorkoutLogs()
+  const { todayTotal, monthlyTotal, loading: expLoading } = useExpenses()
+  const { todayLogs, todayCalories, loading: foodLoading } = useFoodLogs()
+  const { discretionary, recurring, loading: budgetLoading } = useBudget()
+  const { dayTemplate, allDone, completedCount, totalCount, hasTemplates, loading: workoutLoading } = useWorkoutLogs()
+  const { logs: weightLogs, latest: latestWeight, loading: weightLoading } = useWeightLogs()
+  const { bodyGoal, financialGoal, loading: goalsLoading } = useGoals()
+  const unsorted = useUnsortedCount()
 
   const showMoney = hasFeature('finance') || hasFeature('budget')
   const showFood = hasFeature('food')
   const showWorkout = hasFeature('workout')
-  const showWeight = hasFeature('goals')
+  const showGoals = hasFeature('goals')
 
-  // Seven-day aggregates for the Weekly segment. Both hooks already hold
-  // the full rows, so this needs no extra queries.
-  const weekly = useMemo(() => {
-    const cutoff = new Date()
-    cutoff.setHours(0, 0, 0, 0)
-    cutoff.setDate(cutoff.getDate() - 6)
+  const now = new Date()
+  const today = getToday()
+  const pace = monthPace({ discretionary, spent: monthlyTotal, today: now })
+  const bills = useMemo(() => upcomingBills(recurring, new Date(), 21), [recurring])
 
-    const spend = expenses
-      .filter(e => new Date(`${e.date}T00:00:00`) >= cutoff)
-      .reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  const training = showWorkout && hasTemplates
+    ? { rest: totalCount === 0, done: totalCount > 0 && allDone, label: dayTemplate?.day_label }
+    : null
 
-    const byDay = new Map()
-    for (const log of foodLogs) {
-      const d = new Date(log.logged_at)
-      if (d < cutoff) continue
-      const key = d.toDateString()
-      byDay.set(key, (byDay.get(key) || 0) + Number(log.calories || 0))
-    }
-    const avgCalories = byDay.size ? Math.round([...byDay.values()].reduce((a, b) => a + b, 0) / byDay.size) : 0
+  const sentence = todaySentence({
+    pace: showMoney ? pace : null,
+    spentToday: todayTotal,
+    nextBill: showMoney ? bills[0] : null,
+    training,
+  })
 
-    const sessions = weekRow.filter(d => d.state === 'done').length
-    const scheduled = weekRow.filter(d => d.state !== 'rest').length
+  // The three figures under the gauge, each a way into its own screen.
+  const stats = []
+  if (pace.ready) {
+    stats.push({ value: money(Math.round(pace.perDay)), label: 'per day', dot: DOT.wealth, onClick: () => navigate('/money/budget') })
+  }
+  const target = Number(bodyGoal?.data?.target_weight)
+  if (showGoals && latestWeight && isFinite(target)) {
+    const start = weightLogs[0]?.weight
+    const p = goalProgress(start, latestWeight.weight, target)
+    if (p != null) stats.push({ value: `${Math.round(p * 100)}%`, label: 'to body goal', dot: DOT.health, onClick: () => navigate('/body/progress') })
+  }
+  const fundTarget = Number(financialGoal?.data?.savings_target)
+  if (fundTarget > 0) {
+    const saved = Number(financialGoal?.data?.saved_so_far) || 0
+    stats.push({ value: `${Math.round(Math.min(1, saved / fundTarget) * 100)}%`, label: 'fund saved', dot: DOT.vision, onClick: () => navigate('/money/budget') })
+  }
 
-    return { spend, avgCalories, loggedDays: byDay.size, sessions, scheduled }
-  }, [expenses, foodLogs, weekRow])
+  // Today's plan: each row opens its action and ticks itself off once the
+  // data says it is done.
+  const plan = []
+  if (training && !training.rest) {
+    plan.push({
+      key: 'training', dot: DOT.health,
+      title: dayTemplate?.day_label ? `${dayTemplate.day_label} session` : "Today's session",
+      detail: `Health · ${completedCount} of ${totalCount} exercises`,
+      done: training.done, onClick: () => navigate('/body/training'),
+    })
+  }
+  if (showFood) {
+    const meal = mealNow(now)
+    const logged = todayLogs.some(l => l.meal_type === meal)
+    plan.push({
+      key: 'food', dot: DOT.health,
+      title: `Log ${meal}`,
+      detail: todayCalories > 0 ? `Health · ${todayCalories.toLocaleString()} kcal so far today` : 'Health · nothing logged yet today',
+      done: logged, onClick: () => navigate('/body/food'),
+    })
+  }
+  if (showGoals) {
+    const loggedToday = latestWeight?.date === today
+    plan.push({
+      key: 'weight', dot: DOT.health,
+      title: 'Log your weight',
+      detail: latestWeight ? `Health · last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Health · start your trend',
+      done: loggedToday, onClick: () => openQuickAdd('weight'),
+    })
+  }
+  if (showMoney && unsorted > 0) {
+    plan.push({
+      key: 'sort', dot: DOT.wealth,
+      title: `Sort ${unsorted} charge${unsorted === 1 ? '' : 's'}`,
+      detail: 'Wealth · personal or work',
+      done: false, onClick: () => navigate('/money/sort'),
+    })
+  }
+  const doneCount = plan.filter(p => p.done).length
+  // Unfinished items first, so what still needs doing is never at the bottom.
+  plan.sort((a, b) => Number(a.done) - Number(b.done))
 
-  const loading = featuresLoading || expLoading || foodLoading || budgetLoading || workoutLoading
-
-  const todayExpenseCount = expenses.filter(e => {
-    const d = new Date(`${e.date}T00:00:00`)
-    const n = new Date()
-    return d.toDateString() === n.toDateString()
-  }).length
-
-  const isWeekly = range === 'weekly'
+  const loading = featuresLoading || expLoading || foodLoading || budgetLoading || workoutLoading || weightLoading || goalsLoading
+  const name = username ? username.charAt(0).toUpperCase() + username.slice(1) : null
 
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)' }}
-    >
-      <AppHeader
-        avatarInitial={username?.charAt(0) || '?'}
-        caption={longCaption(new Date())}
-        title={`Hi, ${username ? username.charAt(0).toUpperCase() + username.slice(1) : 'there'}`}
-        right={<IconButton label="Open settings" icon={<SettingsIcon />} onClick={() => navigate('/me')} />}
-      />
-
-      <SegmentedControl
-        value={range}
-        onChange={setRange}
-        options={[{ value: 'today', label: 'Today' }, { value: 'weekly', label: 'Weekly' }]}
-      />
+    <div className="page-container">
+      <div>
+        <AppHeader caption={dateCaption(now)} title={name ? `${greeting(now)},` : greeting(now)} warm={name || undefined} />
+        {!loading && sentence && <p className="text-[19px] leading-[1.5] text-fg-2 mt-3 max-w-[36ch]">{sentence}</p>}
+      </div>
 
       {loading ? (
-        <div className="flex flex-col gap-2.5">
-          <Skeleton height={64} radius={18} />
-          <Skeleton height={120} radius={18} />
-          <Skeleton height={92} radius={18} />
-          <Skeleton height={200} radius={18} />
+        <div className="flex flex-col gap-3">
+          <Skeleton height={340} radius={24} />
+          <Skeleton height={56} radius={12} />
+          <Skeleton height={56} radius={12} />
         </div>
       ) : (
         <>
-          {showWorkout && weekRow.length > 0 && (
-            <WeekRow days={weekRow} onSelect={() => navigate('/body/training')} />
+          {showMoney && <SpendPanel pace={pace} stats={stats} onSetup={() => navigate('/money/budget')} />}
+
+          {plan.length > 0 && (
+            <section>
+              <SectionHeader title="Today's plan" meta={`${doneCount} of ${plan.length} done`} className="mb-1" />
+              {plan.map((p, i) => <PlanRow key={p.key} {...p} divider={i < plan.length - 1} />)}
+            </section>
           )}
 
-          {showMoney && <SortNudge onClick={() => navigate('/money/sort')} />}
+          {showMoney && bills.length > 0 && (
+            <section>
+              <SectionHeader title="Coming up" meta={pace.ready && pace.left >= 0 ? 'All set aside' : undefined} className="mb-1" />
+              {bills.slice(0, 3).map(b => (
+                <ListRow
+                  key={b.id || b.name}
+                  dot={DOT.wealth}
+                  title={b.name}
+                  meta={`${inDays(b.days).replace(/^./, c => c.toUpperCase())} · ${b.due.toLocaleDateString('en-CA', { day: 'numeric', month: 'short' })}`}
+                  amount={money(b.amount)}
+                  onClick={() => navigate('/money/budget')}
+                />
+              ))}
+            </section>
+          )}
 
-          {showMoney && <MoneyCard onClick={() => navigate('/money/expenses')} />}
-
-          <div className="grid grid-cols-3 gap-2.5">
-            {showMoney && (
-              <StatTile
-                icon="💳"
-                label={isWeekly ? 'Spent · 7d' : 'Spent today'}
-                value={formatCurrency(isWeekly ? weekly.spend : todayTotal)}
-                sub={isWeekly ? 'last 7 days' : `${todayExpenseCount} ${todayExpenseCount === 1 ? 'expense' : 'expenses'}`}
-                onClick={() => navigate('/money/expenses')}
-              />
-            )}
-            {showFood && (
-              <StatTile
-                icon="🔥"
-                label={isWeekly ? 'Avg calories' : 'Calories'}
-                value={(isWeekly ? weekly.avgCalories : todayCalories).toLocaleString()}
-                sub={isWeekly
-                  ? `${weekly.loggedDays} ${weekly.loggedDays === 1 ? 'day' : 'days'} logged`
-                  : `P${todayProtein}·C${todayCarbs}·F${todayFat}`}
-                onClick={() => navigate('/body/food')}
-              />
-            )}
-            {showWorkout && (
-              <StatTile
-                icon="💪"
-                label={isWeekly ? 'Sessions' : 'Streak'}
-                value={isWeekly ? `${weekly.sessions}/${weekly.scheduled}` : `${streak} ${streak === 1 ? 'day' : 'days'}`}
-                sub={isWeekly ? 'this week' : totalCount === 0 ? 'Rest day' : `${completedCount}/${totalCount} done`}
-                onClick={() => navigate('/body/training')}
-              />
-            )}
-          </div>
-
-          {showWeight && <WeightCard onViewAll={() => navigate('/body/progress')} />}
+          {!showMoney && plan.length === 0 && (
+            <p className="text-[17px] text-muted">Nothing is switched on for this account yet. Ask the admin to enable money or health features.</p>
+          )}
         </>
       )}
     </div>

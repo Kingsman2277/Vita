@@ -6,7 +6,7 @@ export default function ListRow({ icon, dot, title, meta, amount, onClick, divid
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`w-full flex items-center gap-3 py-3.5 text-left ${onClick ? 'rounded-[12px] active:bg-card-2/60' : ''} ${divider ? 'border-b border-divider last:border-b-0' : ''} ${className}`}
+      className={`w-full flex items-center gap-3 py-3.5 text-left ${onClick ? 'active:bg-card-2/60' : ''} ${divider ? 'border-b border-divider last:border-b-0' : ''} ${className}`}
     >
       {dot && <span className="w-2.5 h-2.5 shrink-0 rounded-full self-start mt-[9px]" style={{ background: dot }} aria-hidden="true" />}
       {icon && (

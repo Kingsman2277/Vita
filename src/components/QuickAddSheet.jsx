@@ -205,7 +205,7 @@ function Shortcut({ icon: Icon, title, desc, cta, onGo }) {
   )
 }
 
-export default function QuickAddSheet({ open, onClose }) {
+export default function QuickAddSheet({ open, onClose, preferredType = null }) {
   const { hasFeature } = useFeatures()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -216,6 +216,7 @@ export default function QuickAddSheet({ open, onClose }) {
   useEffect(() => {
     if (!open || types.length === 0) return
     setType(current => {
+      if (preferredType && types.some(t => t.value === preferredType)) return preferredType
       const here = typeForPath(pathname)
       if (here && types.some(t => t.value === here)) return here
       if (current && types.some(t => t.value === current)) return current
@@ -223,7 +224,7 @@ export default function QuickAddSheet({ open, onClose }) {
       try { remembered = localStorage.getItem(LAST_TYPE_KEY) } catch { /* private mode */ }
       return types.some(t => t.value === remembered) ? remembered : types[0].value
     })
-  }, [open, types, pathname])
+  }, [open, types, pathname, preferredType])
 
   const pick = (value) => {
     setType(value)

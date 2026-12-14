@@ -1019,7 +1019,10 @@
 @keyframes wi-grow-x { from { transform: scaleX(0); } }
 .wi-fill-x { transform-origin: left center; animation: wi-grow-x 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both 120ms; }
 
+@keyframes wi-arc-in { from { stroke-dashoffset: 100; } }
+.wi-arc { animation: wi-arc-in 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both 150ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  .page-container > *, .wi-fill-x { animation: none; }
+  .page-container > *, .wi-fill-x, .wi-arc { animation: none; }
   button:not(:disabled):active, a:active, [role="button"]:active, summary:active { transform: none; }
 }
