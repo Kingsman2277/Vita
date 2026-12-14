@@ -9,13 +9,13 @@ import {
   YAxis,
 } from 'recharts'
 
-const ACCENT = '#FF5A1F'
+const ACCENT = 'var(--wi-orange-fill)'
 
 // Dot drawn only on the final point: filled orange with a white ring, as in
 // the mockups. recharts calls this for every point, so we filter by index.
 function LastDot({ cx, cy, index, dataLength }) {
   if (index !== dataLength - 1 || cx == null || cy == null) return null
-  return <circle cx={cx} cy={cy} r={4} fill={ACCENT} stroke="#FFFFFF" strokeWidth={1.5} />
+  return <circle cx={cx} cy={cy} r={4} fill={ACCENT} stroke="var(--wi-panel)" strokeWidth={1.5} />
 }
 
 export default function AreaChart({
@@ -49,7 +49,7 @@ export default function AreaChart({
             </linearGradient>
           </defs>
 
-          <CartesianGrid vertical={false} stroke="#26262A" strokeDasharray="2 4" />
+          <CartesianGrid vertical={false} stroke="var(--wi-divider)" strokeDasharray="2 4" />
 
           <XAxis
             dataKey={xKey}
@@ -73,14 +73,14 @@ export default function AreaChart({
           {refLine && (
             <ReferenceLine
               y={refLine.y}
-              stroke="#8E8E93"
+              stroke="var(--wi-muted)"
               strokeDasharray="4 4"
               /* A goal or budget line sits outside the data range by
                  definition — widen the axis so it stays visible. */
               ifOverflow="extendDomain"
               label={
                 refLine.label
-                  ? { value: refLine.label, position: 'insideTopLeft', dy: -10, fill: '#8E8E93', fontSize: 11 }
+                  ? { value: refLine.label, position: 'insideTopLeft', dy: -10, fill: 'var(--wi-muted)', fontSize: 11 }
                   : undefined
               }
             />
@@ -93,7 +93,7 @@ export default function AreaChart({
             strokeWidth={2.2}
             fill={`url(#${gradientId})`}
             dot={<LastDot dataLength={data.length} />}
-            activeDot={{ r: 4, fill: ACCENT, stroke: '#FFFFFF', strokeWidth: 1.5 }}
+            activeDot={{ r: 4, fill: ACCENT, stroke: 'var(--wi-panel)', strokeWidth: 1.5 }}
             isAnimationActive={false}
           />
         </RcAreaChart>

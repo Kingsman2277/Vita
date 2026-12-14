@@ -8,9 +8,9 @@ export default function StatTile({ icon, label, value, sub, onClick, className =
           {icon}
         </div>
       )}
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="text-[22px] font-bold text-fg tabular-nums leading-tight mt-0.5">{value}</p>
-      {sub && <p className="text-xs text-muted mt-0.5">{sub}</p>}
+      <p className="text-[15px] text-muted">{label}</p>
+      <p className="text-[24px] font-semibold text-fg tabular-nums leading-tight mt-0.5">{value}</p>
+      {sub && <p className="text-[14px] text-muted mt-0.5">{sub}</p>}
     </Card>
   )
 }

@@ -8,8 +8,8 @@ import {
   dayValue, historyFor, isoDay, isWork, matchClaims, nextPayAfter, parseClaims, sumCents, workStatus,
 } from '../lib/workSort'
 
-const WORK = '#34D399'
-const PERSONAL = '#60A5FA'
+const WORK = 'var(--wi-sage)'
+const PERSONAL = 'var(--wi-slate)'
 const SWIPE_AT = 90 // px of drag that counts as a decision
 const FLY_MS = 180
 
@@ -363,7 +363,7 @@ export default function Sort() {
                 onClick={() => flip(e)}
                 aria-label={`Marked ${isWork(e) ? 'work' : 'personal'}. Tap to switch.`}
                 className="shrink-0 h-8 px-3 rounded-full text-[13px] font-semibold"
-                style={{ background: isWork(e) ? 'rgb(52 211 153 / 0.16)' : 'rgb(96 165 250 / 0.16)', color: isWork(e) ? WORK : PERSONAL }}
+                style={{ background: isWork(e) ? 'var(--wi-sage-soft)' : 'var(--info-soft)', color: isWork(e) ? WORK : PERSONAL }}
               >
                 {isWork(e) ? 'Work' : 'Personal'}
               </button>
@@ -416,7 +416,7 @@ function Group({ title, tone, action, children }) {
       <div className="flex items-center justify-between gap-2">
         <p className={`text-[13px] font-semibold ${tone === 'attention' ? 'text-accent' : 'text-fg-2'}`}>{title}</p>
         {action && (
-          <button type="button" onClick={action.onClick} className="shrink-0 text-[13px] font-semibold text-[#34D399]">{action.label}</button>
+          <button type="button" onClick={action.onClick} className="shrink-0 text-[13px] font-semibold text-sage">{action.label}</button>
         )}
       </div>
       <div className="mt-1">{hidden ? rows.slice(0, GROUP_LIMIT) : rows}</div>

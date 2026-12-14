@@ -461,7 +461,7 @@ function FeatureTogglePanel({ userId, isOwner }) {
                     padding: '12px 14px',
                     borderRadius: 12,
                     border: `1px solid ${enabled ? 'var(--primary)' : 'var(--border)'}`,
-                    background: enabled ? 'rgba(43, 181, 196, 0.06)' : 'var(--card)',
+                    background: enabled ? 'var(--wi-orange-soft)' : 'var(--card)',
                     cursor: 'pointer',
                     fontFamily: 'inherit',
                     color: 'inherit',

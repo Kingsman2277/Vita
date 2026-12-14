@@ -94,7 +94,7 @@ export default function BottomSheet({ open, onClose, title, children }) {
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
         {/* Grab handle — decorative on desktop but harmless */}
-        <div className="w-10 h-[5px] rounded-full bg-[#3A3A3F] mx-auto mb-3 sm:hidden" aria-hidden="true" />
+        <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-3 sm:hidden" aria-hidden="true" />
         <div className="flex items-center justify-between mb-4">
           <h2 id={titleId} className="text-[17px] font-semibold text-fg">{title}</h2>
           <IconButton

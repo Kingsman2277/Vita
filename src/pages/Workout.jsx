@@ -311,7 +311,7 @@ function WeekDots({ weekStats }) {
         }
         let style, label
         if (d.status === 'done') {
-          style = { ...baseStyle, background: 'var(--success)', color: '#0C0F14' }
+          style = { ...baseStyle, background: 'var(--goal-body)', color: '#fff' }
           label = 'done'
         } else if (d.status === 'partial') {
           style = { ...baseStyle, background: 'var(--warning-soft)', color: 'var(--warning)', border: '1px solid var(--warning)' }
@@ -320,10 +320,10 @@ function WeekDots({ weekStats }) {
           style = { ...baseStyle, background: 'transparent', color: 'var(--primary)', border: '2px solid var(--primary)' }
           label = 'today'
         } else if (d.status === 'missed') {
-          style = { ...baseStyle, background: 'transparent', color: 'rgba(240,242,245,0.3)', border: '1px dashed rgba(255,255,255,0.06)' }
+          style = { ...baseStyle, background: 'transparent', color: 'var(--wi-muted-2)', border: '1px dashed var(--wi-line)' }
           label = 'missed'
         } else if (d.status === 'rest') {
-          style = { ...baseStyle, background: 'transparent', color: 'rgba(240,242,245,0.25)', border: '1px solid rgba(255,255,255,0.04)' }
+          style = { ...baseStyle, background: 'transparent', color: 'var(--wi-muted-2)', border: '1px solid var(--wi-divider)' }
           label = 'rest'
         } else {
           style = { ...baseStyle, background: 'transparent', color: 'var(--muted-foreground)', border: '1px solid var(--border)' }
@@ -401,7 +401,7 @@ function ExerciseRow({ exercise, isExpanded, onExpand, onToggle, onWeightChange,
           }}
         >
           {exercise.completed && (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0C0F14" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12l5 5L20 7" />
             </svg>
           )}
@@ -454,8 +454,8 @@ function DoneCard({ count, note, onNoteChange }) {
     <Card
       style={{
         padding: 22,
-        background: 'linear-gradient(135deg, rgba(52,211,153,0.08), rgba(43,181,196,0.08))',
-        borderColor: 'rgba(52,211,153,0.25)',
+        background: 'var(--wi-sage-soft)',
+        borderColor: 'var(--wi-sage-fill)',
       }}
     >
       <div className="flex items-center" style={{ gap: 12, marginBottom: 12 }}>

@@ -57,7 +57,7 @@ export default function SegmentShell({ base, segments, views }) {
           a full-width button that does nothing. */}
       {available.length > 1 && (
         <div
-          className="px-4 md:px-10"
+          className="mx-auto w-full max-w-[40rem] md:max-w-[56rem] px-[18px] md:px-10"
           /* The switcher sits above .page-container, so it owns the notch
              inset on this screen. */
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}

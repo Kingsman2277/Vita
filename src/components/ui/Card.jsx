@@ -1,5 +1,6 @@
-// Design "D" card: flat charcoal surface, 18px radius, no border, no shadow.
-// Replaces ../Card.jsx screen by screen as the redesign phases land.
+// Card: a flat cream surface with a 24px radius. Flat on purpose: Warm
+// Instrument keeps one *raised* panel per screen (pass raised to get the
+// shadow), and lists sit on the page with thin lines rather than in boxes.
 export default function Card({
   children,
   as: As = 'div',
@@ -7,10 +8,11 @@ export default function Card({
   padding = 'md',
   className = '',
   style,
+  raised = false,
   ...rest
 }) {
-  const pad = padding === 'sm' ? 'px-[14px] py-3' : 'p-4'
-  const base = `bg-card rounded-card ${pad} ${className}`
+  const pad = padding === 'sm' ? 'px-4 py-3.5' : padding === 'lg' ? 'p-6' : 'p-5'
+  const base = `bg-card rounded-card ${raised ? 'shadow-panel' : ''} ${pad} ${className}`
 
   // A clickable card is a real button, not a div with a handler — keyboard
   // users get it for free and screen readers announce it correctly.

@@ -176,11 +176,11 @@ export default function Budget() {
         </button>
 
         {cashFlowOpen && (
-          <div className="flex flex-col" style={{ gap: 10, marginTop: 18, paddingTop: 18, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          <div className="flex flex-col" style={{ gap: 10, marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--border)' }}>
             <FlowRow label="Monthly Income" value={formatCurrency(monthlyIncome)} colorVar="var(--success)" />
             <FlowRow label="Recurring Expenses" value={`-${formatCurrency(totalRecurring)}`} colorVar="var(--danger)" />
             <FlowRow label="Savings Target" value={`-${formatCurrency(savingsTarget)}`} colorVar="var(--info)" />
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
               <FlowRow label="Discretionary Budget" value={formatCurrency(discretionary)} bold />
             </div>
             <FlowRow label="Spent So Far" value={`-${formatCurrency(spentSoFar)}`} colorVar="var(--warning)" />

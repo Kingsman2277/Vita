@@ -4,8 +4,8 @@
   "description": "Your personal life operating system",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B0B0C",
-  "theme_color": "#0B0B0C",
+  "background_color": "#efebe4",
+  "theme_color": "#efebe4",
   "orientation": "portrait",
   "icons": [
     {

@@ -83,14 +83,14 @@ export default function WorkoutComplete({ open, onClose, exercises = [], dayLabe
         <div
           className="absolute inset-0"
           style={{
-            background: 'repeating-conic-gradient(from 0deg at 50% 46%, rgba(255,255,255,.07) 0 9deg, transparent 9deg 18deg)',
+            background: 'repeating-conic-gradient(from 0deg at 50% 46%, rgb(217 98 43 / .08) 0 9deg, transparent 9deg 18deg)',
             maskImage: 'radial-gradient(circle at 50% 46%, #000 30%, transparent 72%)',
             WebkitMaskImage: 'radial-gradient(circle at 50% 46%, #000 30%, transparent 72%)',
           }}
         />
         <div
           className="absolute inset-0"
-          style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,90,31,.28), transparent 60%)' }}
+          style={{ background: 'radial-gradient(circle at 50% 46%, rgb(217 98 43 / .22), transparent 60%)' }}
         />
       </div>
 
@@ -111,7 +111,7 @@ export default function WorkoutComplete({ open, onClose, exercises = [], dayLabe
         <div className="flex flex-col items-center text-center pt-6 pb-8">
           <div
             className="w-[88px] h-[88px] rounded-full bg-accent grid place-items-center"
-            style={{ boxShadow: '0 10px 40px rgba(255,90,31,.45)' }}
+            style={{ boxShadow: '0 10px 40px rgb(217 98 43 / .4)' }}
             aria-hidden="true"
           >
             <svg className="w-11 h-11 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">

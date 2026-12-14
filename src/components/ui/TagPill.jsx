@@ -1,7 +1,7 @@
 export default function TagPill({ children, tone = 'accent', icon, className = '' }) {
   const tones = {
     accent: 'bg-accent-soft text-accent',
-    neutral: 'bg-[#26262A] text-fg-2',
+    neutral: 'bg-card-2 text-fg-2',
   }
   return (
     <span
