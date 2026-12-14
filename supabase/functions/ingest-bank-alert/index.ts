@@ -2,10 +2,21 @@
 // and turns them into money_transactions rows. The script authenticates with
 // a per-user token; only its SHA-256 hash is stored (ingest_tokens).
 // Never stores the raw email body or any account/card digits.
+//
+// Each bank is a provider (see PROVIDERS below, and the catalogue in
+// src/lib/connectors.js). A message is kept only if its sender belongs to a
+// provider the user has connected (rows of the `connections` table).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const ALLOWED_SENDER = /@([a-z0-9-]+\.)*(cibc\.com|cibc\.ca|interac\.ca)>?$/i;
 const MAX_MESSAGES = 50;
+
+type Parsed = {
+  amount: number | null;
+  direction: "in" | "out" | null;
+  merchant: string | null;
+  kind: "credit_card" | "chequing";
+};
+type Provider = { senders: string[]; source: string; parse: (subject: string, body: string) => Parsed };
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -28,7 +39,8 @@ function scrub(s: string) {
     .slice(0, 200);
 }
 
-function parse(subject: string, body: string) {
+// CIBC (and Interac e-Transfer) alert emails.
+function parseCibc(subject: string, body: string): Parsed {
   const text = `${subject}\n${body}`.replace(/ /g, " ");
   const amt = text.match(/\$\s?([\d,]+\.\d{2})/);
   const amount = amt ? Number(amt[1].replace(/,/g, "")) : null;
@@ -50,6 +62,41 @@ function parse(subject: string, body: string) {
 
   const kind = /credit card|visa|mastercard/i.test(text) ? "credit_card" : "chequing";
   return { amount, direction, merchant, kind };
+}
+
+// Banks that send alert emails. Keep ids, senders and sources in step with
+// src/lib/connectors.js. To add a bank: add its sender domains, a source id
+// (lowercase, a-z0-9_) and a parser that returns Parsed.
+const PROVIDERS: Record<string, Provider> = {
+  cibc: { senders: ["cibc.com", "cibc.ca", "interac.ca"], source: "cibc_email", parse: parseCibc },
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// One sender pattern per provider: the address must end in @domain or
+// @sub.domain (with an optional closing ">").
+const SENDER_RES = Object.entries(PROVIDERS).map(([id, p]) => ({
+  id,
+  re: new RegExp(`@([a-z0-9-]+\\.)*(${p.senders.map(escapeRe).join("|")})>?$`, "i"),
+}));
+
+function providerForSender(from: string): string | null {
+  const f = from.trim();
+  return SENDER_RES.find((s) => s.re.test(f))?.id ?? null;
+}
+
+// Local copy of isPayDeposit in src/lib/connectors.js (Deno can't import it).
+function isPayDeposit(
+  tx: { direction: string; merchant: string | null; subject: string },
+  settings: { keywords?: unknown } | null,
+) {
+  if (tx.direction !== "in") return false;
+  const kw = settings?.keywords;
+  const raw: unknown[] = Array.isArray(kw) ? kw : [];
+  const words = raw.map((w) => String(w).trim().toLowerCase()).filter(Boolean);
+  if (!words.length) return false;
+  const text = `${tx.merchant || ""} ${tx.subject || ""}`.toLowerCase();
+  return words.some((w) => text.includes(w));
 }
 
 Deno.serve(async (req) => {
@@ -80,40 +127,65 @@ Deno.serve(async (req) => {
   const { data: accounts } = await admin.from("money_accounts").select("id, kind").eq("user_id", userId);
   const accountFor = (kind: string) => accounts?.find((a) => a.kind === kind)?.id ?? null;
 
-  const rows = [];
+  // Which providers this user has turned on. People who set up the email
+  // script before connections existed have no bank rows yet: treat them as
+  // CIBC users so nothing stops arriving.
+  const { data: conns } = await admin
+    .from("connections")
+    .select("provider, category, settings")
+    .eq("user_id", userId);
+  const connected = new Set((conns || []).map((c) => c.provider as string));
+  if (!(conns || []).some((c) => c.category === "bank")) connected.add("cibc");
+  const payRule = (conns || []).find((c) => c.provider === "deposit_pay");
+  const paySettings = payRule ? ((payRule.settings || {}) as { keywords?: unknown }) : null;
+
+  const rows: Record<string, unknown>[] = [];
+  const delivered = new Set<string>();
   let skipped = 0;
   for (const msg of (payload.messages || []).slice(0, MAX_MESSAGES)) {
     const from = String(msg.from || "");
     const id = String(msg.id || "");
-    if (!id || !ALLOWED_SENDER.test(from.trim())) { skipped++; continue; }
+    const providerId = providerForSender(from);
+    if (!id || !providerId || !connected.has(providerId)) { skipped++; continue; }
+    const provider = PROVIDERS[providerId];
     const subject = String(msg.subject || "").slice(0, 300);
     const body = String(msg.body || "").slice(0, 8000);
-    const p = parse(subject, body);
+    const p = provider.parse(subject, body);
     const when = Date.parse(String(msg.date || ""));
-    rows.push({
+    const row: Record<string, unknown> = {
       user_id: userId,
       account_id: accountFor(p.kind),
       amount: p.amount ?? 0,
       direction: p.direction ?? "out",
       merchant: p.merchant,
       occurred_at: Number.isFinite(when) ? new Date(when).toISOString() : new Date().toISOString(),
-      source: "cibc_email",
+      source: provider.source,
       source_ref: `gmail:${id}`,
       subject: scrub(subject),
       needs_review: p.amount === null || p.direction === null,
-    });
+    };
+    if (paySettings && isPayDeposit({ direction: row.direction as string, merchant: p.merchant, subject: row.subject as string }, paySettings)) {
+      row.category = "pay";
+    }
+    rows.push(row);
+    delivered.add(providerId);
   }
 
   let inserted = 0;
   if (rows.length) {
+    // defaultToNull: false so rows without a category keep the column default.
     const { data, error } = await admin
       .from("money_transactions")
-      .upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true })
+      .upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true, defaultToNull: false })
       .select("id");
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: cors });
     inserted = data?.length ?? 0;
   }
-  await admin.from("ingest_tokens").update({ last_used_at: new Date().toISOString() }).eq("user_id", userId);
+  const now = new Date().toISOString();
+  if (delivered.size) {
+    await admin.from("connections").update({ last_sync_at: now }).eq("user_id", userId).in("provider", [...delivered]);
+  }
+  await admin.from("ingest_tokens").update({ last_used_at: now }).eq("user_id", userId);
 
   return new Response(JSON.stringify({ received: rows.length, inserted, skipped }), {
     headers: { ...cors, "Content-Type": "application/json" },

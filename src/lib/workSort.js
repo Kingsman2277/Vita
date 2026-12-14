@@ -1,5 +1,5 @@
 // Pure logic for the Sort tab: personal vs work, matching work spending to
-// the reimbursements noted in When I Work, and lining those up with paydays.
+// the reimbursements noted in the person's work app, and lining those up with paydays.
 // `expenses.is_recurring` is the existing "work" flag.
 
 const toCents = n => Math.round(Number(n || 0) * 100)
@@ -54,7 +54,7 @@ export function historyFor(expense, sorted) {
 }
 
 // ---------------------------------------------------------------------------
-// When I Work notes → claims
+// Work notes → claims
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
@@ -74,7 +74,7 @@ function findDate(line, today) {
   if (m) return { date: withYear(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2], m[3] && +m[3], today), text: m[0] }
   m = line.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?\b/i)
   if (m) return { date: withYear(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), +m[1], m[3] && +m[3], today), text: m[0] }
-  // Month/day, the way When I Work shows dates in Canada.
+  // Month/day, the way many work apps show dates in Canada.
   m = line.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/)
   if (m && +m[1] <= 12 && +m[2] <= 31) return { date: withYear(+m[1] - 1, +m[2], m[3] && +m[3], today), text: m[0] }
   return null
@@ -85,7 +85,7 @@ function findDate(line, today) {
 const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?|\b(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\b/g
 
 /**
- * Turn pasted When I Work notes (or a CSV export) into claims.
+ * Turn pasted work notes (or a CSV export) into claims.
  * A line with a date sets the date for the lines under it, so a pasted
  * shift with several receipts listed below it works.
  * Returns [{ claimed_on, amount, description }].
@@ -160,7 +160,7 @@ export function nextPayAfter(iso, pays) {
 /**
  * Where each work payment stands:
  *   back      you marked it paid back
- *   in_pay    it's in your When I Work notes and a payday has passed since
+ *   in_pay    it's in your work notes and a payday has passed since
  *   claimed   it's in your notes, payday still to come
  *   unclaimed you paid it for work but it isn't in your notes
  */

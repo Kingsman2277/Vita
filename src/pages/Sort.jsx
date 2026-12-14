@@ -1,8 +1,11 @@
 import { Children, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import { useSearchParams } from 'react-router-dom'
 import { AppHeader, BottomSheet, Button, Card, EmptyState, ListRow, SectionHeader, StatTile, TagPill } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import { useWorkSort } from '../hooks/useWorkSort'
+import { useConnections } from '../hooks/useConnections'
+import { connectedIn, providerById, workNotesName } from '../lib/connectors'
 import { formatCurrency, formatDate, getCategoryEmoji } from '../lib/helpers'
 import {
   dayValue, historyFor, isoDay, isWork, matchClaims, nextPayAfter, parseClaims, sumCents, workStatus,
@@ -17,10 +20,15 @@ function shortDay(iso) {
   return new Date(dayValue(iso)).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
 }
 
+// workNotesName gives 'When I Work' (an app) or 'your work notes'. These turn
+// it into the phrases the page uses.
+const notesPhrase = name => (name.startsWith('your ') ? name : `your ${name} notes`) // "your When I Work notes"
+const notesTitle = name => (name.startsWith('your ') ? 'Work notes' : `${name} notes`) // "When I Work notes"
+
 // ---------------------------------------------------------------------------
 // The card you swipe. Right = work, left = personal.
 
-function SwipeCard({ item, hint, leaving, onDecide }) {
+function SwipeCard({ item, hint, notes, leaving, onDecide }) {
   const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const start = useRef(null)
@@ -80,7 +88,7 @@ function SwipeCard({ item, hint, leaving, onDecide }) {
       <div className="flex flex-col gap-1.5 text-[13px]">
         {hint?.claim && (
           <p className="rounded-tile px-3 py-2 bg-[rgb(52_211_153/0.12)] text-fg">
-            ✓ In your When I Work notes: {shortDay(hint.claim.claimed_on)}{hint.claim.description ? ` · ${hint.claim.description}` : ''}
+            ✓ In {notes}: {shortDay(hint.claim.claimed_on)}{hint.claim.description ? ` · ${hint.claim.description}` : ''}
           </p>
         )}
         {hint?.history && (
@@ -99,6 +107,8 @@ function SwipeCard({ item, hint, leaving, onDecide }) {
 export default function Sort() {
   const ws = useWorkSort()
   const { expenses, claims, pays, loading, error } = ws
+  const { connections, loading: connLoading, connect } = useConnections()
+  const [params, setParams] = useSearchParams()
   const [skipped, setSkipped] = useState([])
   const [leaving, setLeaving] = useState(null) // { id, dir }
   const [undo, setUndo] = useState([])
@@ -106,6 +116,30 @@ export default function Sort() {
   const [filter, setFilter] = useState('all')
   const [showAll, setShowAll] = useState(false)
   const busy = useRef(false)
+
+  // Whatever the person uses for work notes (When I Work, another app, …).
+  const workConn = connectedIn(connections, 'work')[0] || null
+  const claimSource = (workConn && providerById(workConn.provider)?.claimSource) || 'work_notes'
+  const notesName = workNotesName(connections)
+  const notes = notesPhrase(notesName)
+
+  const saveClaims = async rows => {
+    await ws.addClaims(rows, claimSource)
+    // First import with nothing connected: record the choice so it shows on
+    // the Connections screen. A failure here shouldn't undo the save.
+    if (!workConn && !connLoading) {
+      try { await connect('work_notes') } catch { /* not critical */ }
+    }
+  }
+
+  // Deep link: /sort?import=1 opens the import sheet once.
+  useEffect(() => {
+    if (params.get('import') !== '1') return
+    setSheet({ type: 'import' })
+    const next = new URLSearchParams(params)
+    next.delete('import')
+    setParams(next, { replace: true })
+  }, [params, setParams])
 
   const { byExpense, unmatched } = useMemo(() => matchClaims(expenses, claims), [expenses, claims])
   const sorted = useMemo(() => expenses.filter(e => e.sorted_at), [expenses])
@@ -237,7 +271,7 @@ export default function Sort() {
             {next && (
               <div className="absolute inset-0 bg-card rounded-card scale-[0.95] translate-y-3 opacity-60" aria-hidden="true" />
             )}
-            <SwipeCard key={top.id} item={top} hint={hintFor(top)} leaving={leaving?.id === top.id ? leaving.dir : null} onDecide={decide} />
+            <SwipeCard key={top.id} item={top} hint={hintFor(top)} notes={notes} leaving={leaving?.id === top.id ? leaving.dir : null} onDecide={decide} />
           </div>
           <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-4">
             <Button variant="secondary" onClick={() => decide('personal')} aria-label="Mark as personal">
@@ -268,7 +302,7 @@ export default function Sort() {
           icon="⚠️"
           label="Not in your notes"
           value={formatCurrency(sumCents(unclaimed))}
-          sub={unclaimed.length ? `${unclaimed.length} to add to When I Work` : 'Nothing missing'}
+          sub={unclaimed.length ? `${unclaimed.length} to add to ${notesName}` : 'Nothing missing'}
         />
       </div>
 
@@ -276,7 +310,7 @@ export default function Sort() {
         <SectionHeader title="Work money" action={{ label: 'Add notes', onClick: () => setSheet({ type: 'import' }) }} />
         {claims.length === 0 && (
           <p className="text-sm text-muted mt-2">
-            Paste your When I Work notes and Vita matches each reimbursement to what you paid and to the payday it should land in.
+            Paste {notes} and Vita matches each reimbursement to what you paid and to the payday it should land in.
           </p>
         )}
 
@@ -372,8 +406,8 @@ export default function Sort() {
         </div>
       </Card>
 
-      <ImportSheet open={sheet?.type === 'import'} onClose={() => setSheet(null)} onSave={ws.addClaims} existing={claims} onDelete={ws.deleteClaim} />
-      <WorkSheet open={sheet?.type === 'work'} w={sheet?.item} onClose={() => setSheet(null)} onBack={markBack} onFlip={async e => { await flip(e); setSheet(null) }} onUnback={async w => {
+      <ImportSheet open={sheet?.type === 'import'} onClose={() => setSheet(null)} onSave={saveClaims} existing={claims} onDelete={ws.deleteClaim} title={notesTitle(notesName)} />
+      <WorkSheet open={sheet?.type === 'work'} w={sheet?.item} notes={notes} onClose={() => setSheet(null)} onBack={markBack} onFlip={async e => { await flip(e); setSheet(null) }} onUnback={async w => {
         try { await ws.setReimbursed([w.id], null); setSheet(null) } catch (err) { toast.error(err?.message || 'Could not save') }
       }} />
       <BottomSheet open={sheet?.type === 'older'} onClose={() => setSheet(null)} title="Already paid back?">
@@ -441,12 +475,12 @@ function WorkRow({ w, onClick }) {
   )
 }
 
-function WorkSheet({ open, w, onClose, onBack, onUnback, onFlip }) {
+function WorkSheet({ open, w, notes, onClose, onBack, onUnback, onFlip }) {
   if (!w) return <BottomSheet open={false} onClose={onClose} title="" />
   const s = w.status
   const words = {
-    unclaimed: "You paid this for work, but it isn't in your When I Work notes yet. Add it there so it gets paid back.",
-    claimed: `It's in your When I Work notes (${shortDay(w.claim?.claimed_on || w.date)}). It should come back on your next payday.`,
+    unclaimed: `You paid this for work, but it isn't in ${notes} yet. Add it there so it gets paid back.`,
+    claimed: `It's in ${notes} (${shortDay(w.claim?.claimed_on || w.date)}). It should come back on your next payday.`,
     in_pay: `It's in your notes, and your ${s.pay ? shortDay(s.pay.day) : ''} pay has landed since, so it should be in there.`,
     back: `Paid back${w.reimbursed_on ? ` on ${shortDay(w.reimbursed_on)}` : ''}.`,
   }
@@ -465,7 +499,7 @@ function WorkSheet({ open, w, onClose, onBack, onUnback, onFlip }) {
   )
 }
 
-function ImportSheet({ open, onClose, onSave, existing, onDelete }) {
+function ImportSheet({ open, onClose, onSave, existing, onDelete, title }) {
   const [text, setText] = useState('')
   const [rows, setRows] = useState([])
   const [off, setOff] = useState(new Set())
@@ -501,7 +535,7 @@ function ImportSheet({ open, onClose, onSave, existing, onDelete }) {
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="When I Work notes">
+    <BottomSheet open={open} onClose={onClose} title={title}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
           Copy the notes where you list what to reimburse (or export your timesheet as CSV) and paste below. Each line needs a date and an amount, like

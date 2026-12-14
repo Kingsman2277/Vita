@@ -97,6 +97,11 @@ export default function Settings() {
         </div>
       </Card>
 
+      {/* Where outside data comes from. */}
+      <Card padding="sm">
+        <ActionRow title="Connections" desc="Bank, pay and work apps" onClick={() => navigate('/me/connections')} />
+      </Card>
+
       {/* Actions — one grouped list rather than four stacked cards. */}
       <Card padding="sm">
         <ActionRow title="Change username" desc="2-32 characters · lowercase, digits, underscores" onClick={() => { setUsernameForm(username || ''); setUsernameSheet(true) }} />

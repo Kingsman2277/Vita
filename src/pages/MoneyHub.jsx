@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AppHeader, BottomSheet, Button, Card, ListRow, SectionHeader, TagPill } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
+import EmailAlertsSheet from '../components/connect/EmailAlertsSheet'
 import { useMoneyHub } from '../hooks/useMoneyHub'
+import { useConnections } from '../hooks/useConnections'
+import { connectedIn, emailSenders, PROVIDERS, providerById } from '../lib/connectors'
 import { formatCurrency } from '../lib/helpers'
 import {
-  accountOf, billsLeft, buildFlags, cardOwing, gmailScript, monthFlows, nextBill,
+  accountOf, billsLeft, buildFlags, cardOwing, monthFlows, nextBill,
   owedTotals, runningBalance, safeToSpend,
 } from '../lib/moneyHub'
 
@@ -19,6 +23,13 @@ function timeAgo(ts) {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`
   return `${Math.floor(s / 86400)} d ago`
+}
+
+// "<Bank> alert", "Bank file", or the raw source for anything else.
+function sourceLabel(source) {
+  const p = PROVIDERS.find(x => x.source === source)
+  if (!p) return source
+  return p.method === 'email' ? `${p.name} alert` : 'Bank file'
 }
 
 function shortDate(ts) {
@@ -38,6 +49,13 @@ function Chip({ label, value, tone = 'neutral', onClick }) {
 export default function MoneyHub() {
   const hub = useMoneyHub()
   const { accounts, transactions, owed, recurring, connected, loading, lastEvent } = hub
+  const navigate = useNavigate()
+  const { connections } = useConnections()
+  // The bank whose alert emails feed the hub, if one is connected.
+  const bank = connectedIn(connections, 'bank')
+    .map(c => providerById(c.provider))
+    .find(p => p?.method === 'email' && p.status === 'ready') || null
+  const bankName = bank?.name || null
   const [, tick] = useState(0)
   const [sheet, setSheet] = useState(null) // {type, item}
   const [pulse, setPulse] = useState(false)
@@ -65,7 +83,7 @@ export default function MoneyHub() {
   const upcoming = nextBill(recurring, new Date(), 7)
   const owedInfo = owedTotals(owed)
   const flags = useMemo(() => buildFlags({ transactions, owed, recurring }), [transactions, owed, recurring])
-  const lastAlert = transactions.find(t => t.source === 'cibc_email')
+  const lastAlert = bank ? transactions.find(t => t.source === bank.source) : null
   const updated = timeAgo(lastAlert?.created_at || connected?.last_used_at)
   const feed = transactions.slice(0, 20)
 
@@ -80,7 +98,7 @@ export default function MoneyHub() {
       className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
     >
-      <AppHeader title="Money hub" caption={connected ? 'CIBC alerts connected' : 'Connect your CIBC alerts to go live'} />
+      <AppHeader title="Money hub" caption={bank ? `${bankName} alerts connected` : 'Connect your bank to go live'} />
 
       {/* Balance hero */}
       {chequing ? (
@@ -104,8 +122,8 @@ export default function MoneyHub() {
       ) : (
         <Card>
           <p className="text-[17px] font-semibold text-fg">Start your live balance</p>
-          <p className="text-sm text-muted mt-1">Type what your CIBC chequing shows right now. Every alert after that moves it up or down.</p>
-          <Button className="mt-4" full onClick={() => setSheet({ type: 'account', item: { kind: 'chequing', name: 'CIBC Chequing' } })}>
+          <p className="text-sm text-muted mt-1">Type what your chequing account shows right now. Every alert after that moves it up or down.</p>
+          <Button className="mt-4" full onClick={() => setSheet({ type: 'account', item: { kind: 'chequing', name: bankName ? `${bankName} Chequing` : 'Chequing' } })}>
             Set starting balance
           </Button>
         </Card>
@@ -118,7 +136,7 @@ export default function MoneyHub() {
           label="Card owing"
           value={owing == null ? 'Add card' : formatCurrency(owing)}
           tone={owing ? 'warn' : 'neutral'}
-          onClick={() => setSheet({ type: 'account', item: card || { kind: 'credit_card', name: 'CIBC Credit Card' } })}
+          onClick={() => setSheet({ type: 'account', item: card || { kind: 'credit_card', name: bankName ? `${bankName} Credit Card` : 'Credit Card' } })}
         />
         <Chip label="Owed to you" value={formatCurrency(owedInfo.total)} onClick={() => document.getElementById('owed')?.scrollIntoView({ behavior: 'smooth' })} />
         {upcoming && <Chip label={`${upcoming.name} · ${upcoming.day_of_month}th`} value={formatCurrency(upcoming.amount)} />}
@@ -177,7 +195,9 @@ export default function MoneyHub() {
         <div className="mt-1">
           {feed.length === 0 && (
             <p className="text-sm text-muted py-3">
-              {connected ? 'Waiting for your first CIBC alert.' : 'Connect your CIBC alerts below and each purchase or deposit shows up here within minutes.'}
+              {bank
+                ? `Waiting for your first ${bankName} alert.`
+                : 'Connect your bank below and each purchase or deposit shows up here.'}
             </p>
           )}
           {feed.map(t => (
@@ -187,7 +207,7 @@ export default function MoneyHub() {
               title={t.needs_review ? 'Alert to sort' : t.merchant || (t.direction === 'in' ? 'Money in' : 'Spending')}
               meta={<>
                 {t.business && <TagPill>{t.business}</TagPill>}
-                <span className="truncate">{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}{t.needs_review && t.subject ? ` · ${t.subject}` : ''}</span>
+                <span className="truncate">{shortDate(t.occurred_at)} · {sourceLabel(t.source)}{t.needs_review && t.subject ? ` · ${t.subject}` : ''}</span>
               </>}
               amount={t.needs_review ? 'Sort' : `${t.direction === 'in' ? '+' : '−'}${formatCurrency(t.amount)}`}
               onClick={() => setSheet({ type: 'tx', item: t })}
@@ -197,22 +217,40 @@ export default function MoneyHub() {
       </Card>
 
       {/* Connect */}
-      <Card>
-        <p className="text-[15px] font-semibold text-fg">{connected ? 'CIBC alerts are connected' : 'Connect CIBC alerts'}</p>
-        <p className="text-sm text-muted mt-1">
-          {connected
-            ? `Last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Make a new script if you ever need to reinstall it.`
-            : 'A small script in your own Gmail sends each CIBC alert here. It takes about two minutes, and Vita never sees your bank login.'}
-        </p>
-        <Button className="mt-3" variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
-          {connected ? 'Make a new script' : 'Get my script'}
-        </Button>
-      </Card>
+      {bank ? (
+        <Card>
+          <p className="text-[15px] font-semibold text-fg">{bankName} alerts are connected</p>
+          <p className="text-sm text-muted mt-1">
+            Last sync {timeAgo(connected?.last_used_at) || 'not yet'}. Make a new script if you ever need to reinstall it.
+          </p>
+          <Button className="mt-3" variant="secondary" size="md" full onClick={() => setSheet({ type: 'connect' })}>
+            Make a new script
+          </Button>
+        </Card>
+      ) : (
+        <Card>
+          <p className="text-[15px] font-semibold text-fg">Connect your bank</p>
+          <p className="text-sm text-muted mt-1">
+            Pick how your purchases and deposits reach Vita: alert emails or a file from your bank. Vita never sees your bank login.
+          </p>
+          <Button className="mt-3" size="md" full onClick={() => navigate('/me/connections')}>
+            Connect your bank
+          </Button>
+        </Card>
+      )}
 
-      <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
+      <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} bankName={bankName} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
       <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} />
-      <ConnectSheet open={sheet?.type === 'connect'} onClose={close} hub={hub} />
+      {bank && (
+        <EmailAlertsSheet
+          open={sheet?.type === 'connect'}
+          onClose={close}
+          provider={bank}
+          senders={emailSenders(connections)}
+          createToken={hub.createToken}
+        />
+      )}
       <BottomSheet open={sheet?.type === 'safe'} onClose={close} title="Safe to spend">
         <div className="flex flex-col gap-2 text-sm">
           <Row label="Chequing balance" value={balance == null ? '—' : formatCurrency(balance)} />
@@ -235,7 +273,7 @@ function Row({ label, value, bold }) {
   )
 }
 
-function AccountSheet({ open, item, onClose, hub }) {
+function AccountSheet({ open, item, onClose, hub, bankName }) {
   const [amount, setAmount] = useState('')
   const [name, setName] = useState('')
   useEffect(() => {
@@ -245,7 +283,7 @@ function AccountSheet({ open, item, onClose, hub }) {
   const save = async e => {
     e.preventDefault()
     try {
-      await hub.saveAccount({ id: item?.id, kind: item?.kind, name: name || item?.name, starting_balance: amount })
+      await hub.saveAccount({ id: item?.id, kind: item?.kind, name: name || item?.name, starting_balance: amount, institution: item?.institution || bankName })
       toast.success('Saved')
       onClose()
     } catch (err) { toast.error(err?.message || 'Could not save') }
@@ -255,8 +293,8 @@ function AccountSheet({ open, item, onClose, hub }) {
       <form onSubmit={save} className="flex flex-col gap-3">
         <p className="text-sm text-muted">
           {isCard
-            ? 'Type what your CIBC card owes right now. Purchases add to it and payments take it down.'
-            : 'Type what CIBC shows for this account right now. Alerts from this moment on keep it current.'}
+            ? 'Type what your card owes right now. Purchases add to it and payments take it down.'
+            : 'Type what your bank shows for this account right now. Alerts from this moment on keep it current.'}
         </p>
         <input className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Name" />
         <input className={`${inputClass} text-2xl font-bold text-center`} type="number" inputMode="decimal" step="0.01" required autoFocus value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
@@ -353,43 +391,6 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
         <Button type="submit" full>Save</Button>
         {item && <Button variant="ghost" full onClick={remove}>Delete</Button>}
       </form>
-    </BottomSheet>
-  )
-}
-
-function ConnectSheet({ open, onClose, hub }) {
-  const [script, setScript] = useState('')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { if (!open) setScript('') }, [open])
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ingest-bank-alert`
-  const make = async () => {
-    setBusy(true)
-    try {
-      const token = await hub.createToken()
-      setScript(gmailScript({ url, token }))
-    } catch (err) { toast.error(err?.message || 'Could not make the script') }
-    setBusy(false)
-  }
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(script); toast.success('Copied') } catch { toast.error('Select the text and copy it') }
-  }
-  return (
-    <BottomSheet open={open} onClose={onClose} title="Connect CIBC alerts">
-      <ol className="text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
-        <li>Make sure CIBC sends its alerts to the Gmail you use here.</li>
-        <li>Tap the button below and copy your script. It only works for your account; a new one replaces the old.</li>
-        <li>Open script.google.com on a computer, choose New project, delete what's there and paste.</li>
-        <li>Choose the <b>setup</b> function and press Run. Google asks you to allow Gmail access; allow it.</li>
-      </ol>
-      {!script ? (
-        <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my script'}</Button>
-      ) : (
-        <div className="mt-4 flex flex-col gap-2">
-          <textarea readOnly value={script} className={`${inputClass} font-mono text-[11px] h-48 py-2`} onFocus={e => e.target.select()} />
-          <Button full onClick={copy}>Copy script</Button>
-          <p className="text-xs text-muted">Keep this script private: it lets anything holding it add alerts to your hub. You'll only see it once.</p>
-        </div>
-      )}
     </BottomSheet>
   )
 }

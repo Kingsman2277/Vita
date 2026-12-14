@@ -5,7 +5,8 @@ import { stripWorkTag } from '../lib/workSort'
 const WINDOW_DAYS = 120
 
 // Data for the Sort tab: recent expenses (to sort and to track), the
-// reimbursements noted in When I Work, and pay deposits from the money hub.
+// reimbursements noted in the person's work app or notes, and pay deposits
+// from the money hub.
 export function useWorkSort() {
   const [expenses, setExpenses] = useState([])
   const [claims, setClaims] = useState([])
@@ -64,9 +65,10 @@ export function useWorkSort() {
     if (err) { await fetchAll(); throw err }
   }
 
-  const addClaims = async rows => {
+  // `source` is the connected work provider's claimSource (see connectors.js).
+  const addClaims = async (rows, source = 'work_notes') => {
     if (!rows.length) return
-    const { error: err } = await supabase.from('work_claims').insert(rows.map(r => ({ source: 'wheniwork', ...r })))
+    const { error: err } = await supabase.from('work_claims').insert(rows.map(r => ({ source, ...r })))
     if (err) throw err
     await fetchAll()
   }

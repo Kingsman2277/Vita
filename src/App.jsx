@@ -13,6 +13,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Money = lazy(() => import('./pages/Money'))
 const Body = lazy(() => import('./pages/Body'))
 const Me = lazy(() => import('./pages/Me'))
+const Connections = lazy(() => import('./pages/Connections'))
 const Admin = lazy(() => import('./pages/Admin'))
 const DevUI = lazy(() => import('./pages/DevUI'))
 import { LEGACY_REDIRECTS } from './lib/nav'
@@ -53,6 +54,7 @@ export default function App() {
           {/* Always available */}
           <Route path="/home" element={<Dashboard />} />
           <Route path="/me" element={<Me />} />
+          <Route path="/me/connections" element={<Connections />} />
           <Route path="/admin" element={<Admin />} />
 
           {/* Tab containers — each filters its own segments by feature */}

@@ -58,8 +58,8 @@ export function useMoneyHub() {
     }
   }, [fetchAll])
 
-  const saveAccount = async ({ id, kind, name, starting_balance }) => {
-    const row = { kind, name, institution: 'CIBC', starting_balance: Number(starting_balance), starting_at: new Date().toISOString() }
+  const saveAccount = async ({ id, kind, name, starting_balance, institution }) => {
+    const row = { kind, name, institution: institution || null, starting_balance: Number(starting_balance), starting_at: new Date().toISOString() }
     const q = id
       ? supabase.from('money_accounts').update(row).eq('id', id)
       : supabase.from('money_accounts').insert(row)
