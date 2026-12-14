@@ -8,7 +8,7 @@ export default function IconButton({ icon, label, size = 44, className = '', ...
     <button
       type="button"
       aria-label={label}
-      className={`relative grid place-items-center shrink-0 bg-card text-fg rounded-[12px] transition-opacity duration-150 active:opacity-70 ${className}`}
+      className={`relative grid place-items-center shrink-0 bg-card text-pen rounded-full border-[1.6px] border-pen transition-opacity duration-150 active:opacity-70 ${className}`}
       style={{ width: size, height: size }}
       {...rest}
     >

@@ -23,7 +23,7 @@ export default function AmountKeypad({ value = '', onChange, decimals = 2, class
           type="button"
           onClick={() => press(key)}
           aria-label={key === '⌫' ? 'Delete' : key}
-          className="h-[46px] rounded-[12px] bg-keypad text-fg text-lg font-semibold grid place-items-center transition-opacity duration-100 active:opacity-70"
+          className="h-[46px] rounded-[12px] bg-card border-[1.5px] border-pen-soft text-fg text-lg font-bold grid place-items-center transition-opacity duration-100 active:opacity-70"
         >
           {key}
         </button>

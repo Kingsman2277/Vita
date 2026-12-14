@@ -2,7 +2,7 @@
 // yet — run with `npm run check:helpers`.
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
-import { goalProgress, monthPace, todaySentence, upcomingBills } from '../src/lib/today.js'
+import { goalProgress, monthPace, spendCurve, todaySentence, upcomingBills } from '../src/lib/today.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -147,6 +147,18 @@ check('sentence: says only what is set up', () => {
   assert.equal(todaySentence({ training: { done: true } }), 'Training is done for today.')
   // No budget yet: a bill can't be "set aside" from nothing.
   assert.equal(todaySentence({ nextBill: { name: 'Phone', amount: 55, days: 4 } }), 'Phone of $55 lands in 4 days.')
+})
+
+check('spend curve: one point a day, this month only', () => {
+  const pts = spendCurve([
+    { date: '2026-12-01', amount: 100 }, { date: '2026-12-01', amount: 50 },
+    { date: '2026-12-03', amount: 200 }, { date: '2026-11-30', amount: 999 },
+    { date: '2026-12-20', amount: 999 },
+  ], 1000, new Date(2026, 11, 3))
+  assert.equal(pts.length, 4)
+  assert.deepEqual(pts[1], [1 / 31, 0.15])
+  assert.deepEqual(pts[3], [3 / 31, 0.35])
+  assert.deepEqual(spendCurve([], 0), [])
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)

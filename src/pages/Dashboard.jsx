@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AppHeader, Button, Gauge, Group, PlanRow, SectionHeader, Skeleton } from '../components/ui'
+import { AppHeader, Button, ColorCard, DrawnLine, Group, PlanRow, SectionHeader, Skeleton, Sticky } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
@@ -11,16 +11,16 @@ import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
 import { useUnsortedCount } from '../hooks/useWorkSort'
 import { formatCurrency, getToday } from '../lib/helpers'
+import { isDiscretionary } from '../lib/financeReconciliation'
 import { openQuickAdd } from '../lib/quickAdd'
 import {
-  PACE_LABEL, dateCaption, goalProgress, greeting, inDays, money, monthPace, todaySentence, upcomingBills,
+  PACE_LABEL, goalProgress, greeting, money, monthPace, spendCurve, todaySentence, upcomingBills,
 } from '../lib/today'
 
-// Today (Warm Instrument, redesign step 2).
-// A plain sentence that answers "how am I doing", one raised panel with the
-// month's spending gauge, then today's plan and what's coming up.
-
-const DOT = { wealth: 'var(--wi-orange-fill)', health: 'var(--wi-sage-fill)', vision: 'var(--wi-mustard-fill)' }
+// Today (redesign D × C: notebook words, printed numbers, colour cards).
+// A handwritten greeting, the month's spending on a taped-in orange card,
+// a sage card for training and a mustard one for savings, today's list on
+// the ruled lines, and the bills on a sticky note.
 
 function mealNow(date = new Date()) {
   const h = date.getHours()
@@ -29,86 +29,74 @@ function mealNow(date = new Date()) {
   return 'dinner'
 }
 
-function Amount({ value, className = '' }) {
-  // Cents step back (spec page 5).
+// "Monday, 14 Dec": the handwritten line above the greeting.
+function shortDate(d) {
+  const weekday = d.toLocaleDateString('en-CA', { weekday: 'long' })
+  const month = d.toLocaleDateString('en-CA', { month: 'short' }).replace('.', '')
+  return `${weekday}, ${d.getDate()} ${month}`
+}
+
+function Amount({ value }) {
+  // Cents step back.
   const [whole, cents] = formatCurrency(value).split('.')
-  return (
-    <span className={`tabular-nums ${className}`}>
-      {whole}<span className="text-[0.55em] text-muted">.{cents}</span>
-    </span>
-  )
+  return <>{whole}<span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span></>
 }
 
-function Stat({ value, label, onClick }) {
-  return (
-    <button type="button" onClick={onClick} className="flex-1 min-w-0 flex flex-col items-center gap-1 py-2 active:bg-card-2/60">
-      <span className="text-[19px] font-semibold text-fg tabular-nums leading-none tracking-[-0.01em]">{value}</span>
-      <span className="text-[13px] text-muted truncate max-w-full">{label}</span>
-    </button>
-  )
-}
-
-const STATUS_CHIP = {
-  under: 'bg-sage-soft text-sage',
-  on: 'bg-sage-soft text-sage',
-  ahead: 'bg-accent-soft text-accent',
-  over: 'bg-danger-soft text-danger',
-}
-
-function SpendPanel({ pace, stats, onSetup }) {
+function SpendCard({ pace, curve, onOpen, onSetup }) {
   if (!pace.ready) {
     return (
-      <section className="bg-card rounded-card shadow-panel px-6 py-7 text-center">
-        <p className="wi-label">Left to spend</p>
-        <p className="font-serif text-[24px] text-fg mt-2">Set up your budget</p>
-        <p className="text-[15px] leading-relaxed text-muted mt-1.5 mb-5 max-w-[32ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
+      <ColorCard tone="paper" tilt={-0.6} className="text-center">
+        <p className="nb-kicker text-muted">Left to spend</p>
+        <p className="nb-hand text-[34px] mt-1">Set up your budget</p>
+        <p className="text-[15px] leading-relaxed text-muted mt-1 mb-5 max-w-[32ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
         <Button size="md" onClick={onSetup}>Set up budget</Button>
-      </section>
+      </ColorCard>
     )
   }
 
-  const tone = pace.status === 'over' ? 'danger' : 'accent'
-  const label = `Left to spend ${formatCurrency(pace.left)}. Spent ${Math.round(pace.spentRatio * 100)} percent of the month's spending money; pace is ${Math.round(pace.paceRatio * 100)} percent.`
+  const over = pace.left < 0
+  const status = PACE_LABEL[pace.status].replace(/^./, c => c.toUpperCase())
+  const label = `${over ? 'Over budget by' : 'Left to spend'} ${formatCurrency(Math.abs(pace.left))}. ${status}. Spent ${Math.round(pace.spentRatio * 100)} percent of the month's spending money; pace is ${Math.round(pace.paceRatio * 100)} percent.`
 
   return (
-    <section className="bg-card rounded-card shadow-panel overflow-hidden">
-      <div className="px-6 pt-6 pb-5">
-        <Gauge value={pace.spentRatio} marker={pace.paceRatio} tone={tone} label={label} className="max-w-[248px] mx-auto">
-          <p className="wi-label">{pace.left < 0 ? 'Over by' : 'Left to spend'}</p>
-          <p className={`font-serif text-[40px] leading-none tracking-[-0.02em] mt-1 ${pace.left < 0 ? 'text-danger' : 'text-fg'}`}>
-            <Amount value={Math.abs(pace.left)} />
-          </p>
-        </Gauge>
-        <div className="flex items-center justify-center gap-2 mt-4 text-[14px]">
-          <span className={`px-2.5 py-1 rounded-full font-medium ${STATUS_CHIP[pace.status]}`}>
-            {PACE_LABEL[pace.status].replace(/^./, c => c.toUpperCase())}
-          </span>
-          <span className="text-muted">Day {pace.day} of {pace.daysInMonth}</span>
-        </div>
-      </div>
-      {stats.length > 0 && (
-        <div className="flex border-t border-divider divide-x divide-divider">
-          {stats.map(s => <Stat key={s.label} {...s} />)}
+    <ColorCard tone="orange" tilt={-1} as="button" onClick={onOpen} aria-label={label}>
+      <p className="nb-kicker">{over ? 'Over by' : 'Left to spend'}</p>
+      <p className="nb-figure text-[60px] mt-1.5"><Amount value={Math.abs(pace.left)} /></p>
+      <span className="nb-chip mt-3">{over ? status : `${status} · ${money(Math.round(pace.perDay))} a day`}</span>
+      {curve.length > 1 && (
+        <div className="flex items-end gap-3 mt-3">
+          <p className="nb-hand text-[18px] font-semibold flex-1 min-w-0" style={{ color: 'inherit' }}>you are here, the dashes are pace</p>
+          <DrawnLine points={curve} color="var(--nb-on-orange)" width={170} height={84} className="shrink-0 w-[56%] max-w-[200px] h-auto" />
         </div>
       )}
-    </section>
+    </ColorCard>
   )
 }
 
-function BillRow({ bill, onClick }) {
-  const month = bill.due.toLocaleDateString('en-CA', { month: 'short' })
+function Tile({ tone, kicker, figure, small, sub, tilt, tapeX, onClick }) {
   return (
-    <button type="button" onClick={onClick} className="w-full min-h-[64px] flex items-center gap-3.5 pl-4 pr-4 py-3 text-left active:bg-card-2/70">
-      <span className="w-11 h-11 shrink-0 rounded-[12px] bg-card-2 flex flex-col items-center justify-center leading-none" aria-hidden="true">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-accent">{month}</span>
-        <span className="text-[17px] font-semibold text-fg tabular-nums mt-0.5">{bill.due.getDate()}</span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[16px] font-medium text-fg truncate">{bill.name}</span>
-        <span className="block text-[14px] text-muted mt-0.5">{inDays(bill.days).replace(/^./, c => c.toUpperCase())}</span>
-      </span>
-      <span className="shrink-0 text-[16px] font-semibold text-fg tabular-nums">{money(bill.amount)}</span>
-    </button>
+    <ColorCard tone={tone} tilt={tilt} tapeX={tapeX} tapeTilt={tilt * 3} as="button" onClick={onClick} className="!p-4">
+      <p className="text-[12px] font-bold truncate">{kicker}</p>
+      <p className="nb-figure text-[40px] mt-1.5">{figure}{small && <span className="text-[20px] tracking-normal">{small}</span>}</p>
+      {sub && <p className="text-[13px] font-medium mt-1 truncate">{sub}</p>}
+    </ColorCard>
+  )
+}
+
+function BillsNote({ bills, setAside, onOpen }) {
+  return (
+    <Sticky as="button" onClick={onOpen} className="block ml-4 w-[min(270px,88%)]" aria-label={`Bills coming up: ${bills.map(b => `${b.name} ${money(b.amount)}`).join(', ')}`}>
+      <p className="nb-hand text-[25px]" style={{ color: 'inherit' }}>Bills coming up</p>
+      {bills.map(b => (
+        <div key={b.id || b.name} className="flex items-baseline justify-between gap-3 mt-1.5">
+          <span className="nb-hand text-[21px] font-semibold truncate" style={{ color: 'inherit' }}>{b.name}</span>
+          <span className="shrink-0 text-[15px] font-bold tabular-nums">
+            {money(b.amount)} · {b.due.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }).replace('.', '')}
+          </span>
+        </div>
+      ))}
+      {setAside && <p className="nb-hand text-[19px] mt-2" style={{ color: '#2f6b3b' }}>all set aside ✓</p>}
+    </Sticky>
   )
 }
 
@@ -117,7 +105,7 @@ export default function Dashboard() {
   const { username } = useAuth()
   const { hasFeature, loading: featuresLoading } = useFeatures()
 
-  const { todayTotal, monthlyTotal, loading: expLoading } = useExpenses()
+  const { expenses, todayTotal, monthlyTotal, loading: expLoading } = useExpenses()
   const { todayLogs, todayCalories, loading: foodLoading } = useFoodLogs()
   const { discretionary, recurring, loading: budgetLoading } = useBudget()
   const { dayTemplate, allDone, completedCount, totalCount, hasTemplates, loading: workoutLoading } = useWorkoutLogs()
@@ -134,6 +122,10 @@ export default function Dashboard() {
   const today = getToday()
   const pace = monthPace({ discretionary, spent: monthlyTotal, today: now })
   const bills = useMemo(() => upcomingBills(recurring, new Date(), 21), [recurring])
+  const curve = useMemo(
+    () => spendCurve(expenses.filter(isDiscretionary), discretionary, new Date()),
+    [expenses, discretionary],
+  )
 
   const training = showWorkout && hasTemplates
     ? { rest: totalCount === 0, done: totalCount > 0 && allDone, label: dayTemplate?.day_label }
@@ -146,21 +138,33 @@ export default function Dashboard() {
     training,
   })
 
-  // The three figures under the gauge, each a way into its own screen.
-  const stats = []
-  if (pace.ready) {
-    stats.push({ value: money(Math.round(pace.perDay)), label: 'per day', dot: DOT.wealth, onClick: () => navigate('/money/budget') })
-  }
+  // The two colour tiles under the money card: training (or the body
+  // goal on a rest day / without a plan) in sage, savings in mustard.
+  const tiles = []
   const target = Number(bodyGoal?.data?.target_weight)
-  if (showGoals && latestWeight && isFinite(target)) {
-    const start = weightLogs[0]?.weight
-    const p = goalProgress(start, latestWeight.weight, target)
-    if (p != null) stats.push({ value: `${Math.round(p * 100)}%`, label: 'to body goal', dot: DOT.health, onClick: () => navigate('/body/progress') })
+  if (training && !training.rest) {
+    tiles.push({
+      key: 'training', tone: 'sage', kicker: training.label || "Today's session",
+      figure: String(completedCount), small: `/${totalCount}`, sub: training.done ? 'all done' : 'exercises done',
+      onClick: () => navigate('/body/training'),
+    })
+  } else if (showGoals && latestWeight && isFinite(target)) {
+    const p = goalProgress(weightLogs[0]?.weight, latestWeight.weight, target)
+    if (p != null) {
+      tiles.push({
+        key: 'body', tone: 'sage', kicker: 'Body goal', figure: String(Math.round(p * 100)), small: '%',
+        sub: `${Number(latestWeight.weight).toFixed(1)} → ${target} lb`, onClick: () => navigate('/body/progress'),
+      })
+    }
   }
   const fundTarget = Number(financialGoal?.data?.savings_target)
   if (fundTarget > 0) {
     const saved = Number(financialGoal?.data?.saved_so_far) || 0
-    stats.push({ value: `${Math.round(Math.min(1, saved / fundTarget) * 100)}%`, label: 'fund saved', dot: DOT.vision, onClick: () => navigate('/money/budget') })
+    tiles.push({
+      key: 'fund', tone: 'mustard', kicker: 'Emergency fund', figure: String(Math.round(Math.min(1, saved / fundTarget) * 100)), small: '%',
+      sub: `${money(Math.round(saved))} of ${fundTarget >= 1000 ? `$${Math.round(fundTarget / 1000)}k` : money(fundTarget)}`,
+      onClick: () => navigate('/money/budget'),
+    })
   }
 
   // Today's plan: each row opens its action and ticks itself off once the
@@ -168,7 +172,7 @@ export default function Dashboard() {
   const plan = []
   if (training && !training.rest) {
     plan.push({
-      key: 'training', dot: DOT.health,
+      key: 'training',
       title: dayTemplate?.day_label ? `${dayTemplate.day_label} session` : "Today's session",
       detail: `${completedCount} of ${totalCount} exercises`,
       done: training.done, onClick: () => navigate('/body/training'),
@@ -178,7 +182,7 @@ export default function Dashboard() {
     const meal = mealNow(now)
     const logged = todayLogs.some(l => l.meal_type === meal)
     plan.push({
-      key: 'food', dot: DOT.health,
+      key: 'food',
       title: `Log ${meal}`,
       detail: todayCalories > 0 ? `${todayCalories.toLocaleString()} kcal so far today` : 'Nothing logged yet today',
       done: logged, onClick: () => navigate('/body/food'),
@@ -187,15 +191,16 @@ export default function Dashboard() {
   if (showGoals) {
     const loggedToday = latestWeight?.date === today
     plan.push({
-      key: 'weight', dot: DOT.health,
+      key: 'weight',
       title: 'Log your weight',
-      detail: latestWeight ? `Last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Start your trend',
+      detail: loggedToday ? 'Logged this morning' : latestWeight ? `Last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Start your trend',
+      value: loggedToday ? `${Number(latestWeight.weight).toFixed(1)} lb` : undefined,
       done: loggedToday, onClick: () => openQuickAdd('weight'),
     })
   }
   if (showMoney && unsorted > 0) {
     plan.push({
-      key: 'sort', dot: DOT.wealth,
+      key: 'sort',
       title: `Sort ${unsorted} charge${unsorted === 1 ? '' : 's'}`,
       detail: 'Personal or work',
       done: false, onClick: () => navigate('/money/sort'),
@@ -211,35 +216,47 @@ export default function Dashboard() {
   return (
     <div className="page-container">
       <div>
-        <AppHeader caption={dateCaption(now)} title={name ? `${greeting(now)},` : greeting(now)} warm={name || undefined} />
+        <AppHeader
+          caption={shortDate(now)}
+          title={name ? `${greeting(now).replace(/^Good (.)/, (_, c) => c.toUpperCase())},` : greeting(now)}
+          warm={name || undefined}
+          avatarInitial={name ? name.charAt(0) : undefined}
+          onAvatar={() => navigate('/me')}
+        />
         {!loading && sentence && <p className="text-[16px] leading-[1.55] text-fg-2 mt-3 max-w-[40ch]">{sentence}</p>}
       </div>
 
       {loading ? (
         <div className="flex flex-col gap-3">
-          <Skeleton height={320} radius={24} />
-          <Skeleton height={200} radius={20} />
+          <Skeleton height={200} radius={22} />
+          <Skeleton height={140} radius={22} />
         </div>
       ) : (
         <>
-          {showMoney && <SpendPanel pace={pace} stats={stats} onSetup={() => navigate('/money/budget')} />}
+          {(showMoney || tiles.length > 0) && (
+            <div className="flex flex-col gap-4 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-5">
+              {showMoney && (
+                <SpendCard pace={pace} curve={curve} onOpen={() => navigate('/money/budget')} onSetup={() => navigate('/money/budget')} />
+              )}
+              {tiles.length > 0 && (
+                <div className={`grid gap-3 md:grid-cols-1 md:gap-4 ${tiles.length > 1 ? 'grid-cols-2' : ''}`}>
+                  {tiles.map((t, i) => <Tile key={t.key} {...t} tilt={i % 2 ? -1.4 : 1.2} tapeX={i % 2 ? '70%' : '30%'} />)}
+                </div>
+              )}
+            </div>
+          )}
 
           {plan.length > 0 && (
             <section>
-              <SectionHeader plain title="Today's plan" meta={`${doneCount} of ${plan.length} done`} />
-              <Group inset={40}>
+              <SectionHeader plain title="Today" meta={`${doneCount} of ${plan.length} done`} />
+              <Group>
                 {plan.map(p => <PlanRow key={p.key} {...p} />)}
               </Group>
             </section>
           )}
 
           {showMoney && bills.length > 0 && (
-            <section>
-              <SectionHeader plain title="Coming up" meta={pace.ready && pace.left >= 0 ? 'All set aside' : undefined} />
-              <Group inset={74}>
-                {bills.slice(0, 3).map(b => <BillRow key={b.id || b.name} bill={b} onClick={() => navigate('/money/budget')} />)}
-              </Group>
-            </section>
+            <BillsNote bills={bills.slice(0, 3)} setAside={pace.ready && pace.left >= 0} onOpen={() => navigate('/money/budget')} />
           )}
 
           {!showMoney && plan.length === 0 && (

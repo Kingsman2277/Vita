@@ -152,3 +152,30 @@ export function todaySentence({ pace, spentToday, nextBill, training }) {
 
   return parts.join(' ')
 }
+
+/**
+ * The month's spending as a line for the Today card: one point per day
+ * from the 1st to today, x = share of the month gone, y = share of the
+ * spending money used (capped at 1.15 so an overspend stays on the card).
+ * `expenses` are rows with `date` (YYYY-MM-DD) and `amount`; pass only the
+ * ones that count towards the budget.
+ */
+export function spendCurve(expenses = [], discretionary, today = new Date()) {
+  if (!(discretionary > 0)) return []
+  const y = today.getFullYear()
+  const m = today.getMonth()
+  const dim = new Date(y, m + 1, 0).getDate()
+  const day = today.getDate()
+  const perDay = new Array(day + 1).fill(0)
+  for (const e of expenses) {
+    const [ey, em, ed] = String(e.date || '').split('-').map(Number)
+    if (ey === y && em === m + 1 && ed >= 1 && ed <= day) perDay[ed] += Number(e.amount) || 0
+  }
+  const pts = [[0, 0]]
+  let sum = 0
+  for (let d = 1; d <= day; d++) {
+    sum += perDay[d]
+    pts.push([d / dim, Math.min(1.15, sum / discretionary)])
+  }
+  return pts
+}

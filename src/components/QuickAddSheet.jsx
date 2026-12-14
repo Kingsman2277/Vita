@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AmountKeypad, BottomSheet, Button } from './ui'
+import { AmountKeypad, BottomSheet, Button, HandBox, Scribble } from './ui'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
 import { useWeightLogs } from '../hooks/useWeightLogs'
@@ -42,9 +42,10 @@ function TypeTiles({ types, value, onChange }) {
             type="button"
             onClick={() => onChange(t.value)}
             aria-pressed={active}
-            className={`h-[70px] rounded-[16px] flex flex-col items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
-              active ? 'bg-white-btn text-bg' : 'bg-card-2 text-fg-2'
+            className={`h-[66px] rounded-[14px] flex flex-col items-center justify-center gap-1 text-[14px] transition-colors ${
+              active ? 'nb-outline text-white font-bold' : 'bg-card text-pen font-semibold border-[1.6px] border-pen'
             }`}
+            style={active ? { background: t.value === 'expense' ? 'var(--nb-orange)' : 'var(--nb-sage)' } : undefined}
           >
             <t.icon className="w-6 h-6" />
             {t.label}
@@ -58,13 +59,13 @@ function TypeTiles({ types, value, onChange }) {
 function Field({ label, children }) {
   return (
     <label className="block mb-3">
-      <span className="block text-xs font-medium text-muted mb-1.5">{label}</span>
+      <span className="block wi-label mb-1.5">{label}</span>
       {children}
     </label>
   )
 }
 
-const inputClass = 'w-full bg-card-2 rounded-[12px] px-3.5 text-fg min-h-[44px]'
+const inputClass = 'w-full bg-card border-[1.5px] border-pen-soft focus:border-pen outline-none rounded-[12px] px-3.5 text-fg min-h-[44px]'
 
 function ExpenseForm({ onDone }) {
   const { addExpense } = useExpenses()
@@ -94,9 +95,10 @@ function ExpenseForm({ onDone }) {
 
   return (
     <>
-      <p className="text-[46px] font-bold text-fg tabular-nums leading-none mb-5">
-        <span className="text-[30px] text-muted">$</span>{amount || '0'}
+      <p className="nb-figure text-[56px] text-fg">
+        <span className="text-[34px] text-muted">$</span>{amount || '0'}
       </p>
+      <Scribble width={170} className="mt-1 mb-5" />
 
       <div className="flex flex-wrap gap-2 mb-4">
         {EXPENSE_CATEGORIES.map(c => {
@@ -107,9 +109,10 @@ function ExpenseForm({ onDone }) {
               type="button"
               onClick={() => setCategory(c.value)}
               aria-pressed={active}
-              className={`relative h-9 px-3 rounded-[12px] text-[13px] font-semibold transition-colors ${
-                active ? 'bg-accent-soft text-accent ring-1 ring-inset ring-accent' : 'bg-card-2 text-fg-2'
+              className={`relative h-9 px-3 rounded-[12px] text-[13px] transition-colors border-[1.6px] border-pen ${
+                active ? 'text-white font-bold' : 'bg-card text-pen font-semibold'
               }`}
+              style={active ? { background: 'var(--nb-orange)', boxShadow: '2px 2px 0 var(--nb-pen)' } : undefined}
             >
               {/* Chips are 36px tall by design (§4.3); this stretches the
                   hit area to 44 without changing how they look. */}
@@ -130,14 +133,12 @@ function ExpenseForm({ onDone }) {
       <button
         type="button"
         onClick={() => setReimbursable(v => !v)}
-        role="switch"
+        role="checkbox"
         aria-checked={reimbursable}
-        className="w-full flex items-center justify-between min-h-[44px] mb-4"
+        className="w-full flex items-center gap-3 min-h-[44px] mb-4 text-left"
       >
-        <span className="text-[15px] text-fg">Work reimbursable</span>
-        <span className={`w-11 h-6 rounded-full p-0.5 transition-colors ${reimbursable ? 'bg-accent' : 'bg-card-2'}`}>
-          <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${reimbursable ? 'translate-x-5' : ''}`} />
-        </span>
+        <HandBox checked={reimbursable} size={28} />
+        <span className="text-[16px] font-semibold text-fg">Work reimbursable</span>
       </button>
 
       <AmountKeypad value={amount} onChange={setAmount} className="mb-4" />
@@ -173,9 +174,10 @@ function WeightForm({ onDone }) {
 
   return (
     <>
-      <p className="text-[46px] font-bold text-fg tabular-nums leading-none mb-5">
-        {weight || '0'}<span className="text-[22px] text-muted ml-1.5">lb</span>
+      <p className="nb-figure text-[56px] text-fg">
+        {weight || '0'}<span className="text-[24px] text-muted ml-1.5 tracking-normal">lb</span>
       </p>
+      <Scribble width={150} color="var(--nb-sage)" className="mt-1 mb-5" />
 
       <Field label="Date">
         <input type="date" className={inputClass} value={date} onChange={e => setDate(e.target.value)} />
@@ -197,8 +199,8 @@ function WeightForm({ onDone }) {
 function Shortcut({ icon: Icon, title, desc, cta, onGo }) {
   return (
     <div className="text-center py-6">
-      <Icon className="w-9 h-9 mx-auto mb-3 text-muted" />
-      <p className="text-[17px] font-semibold text-fg">{title}</p>
+      <Icon className="w-9 h-9 mx-auto mb-2 text-pen" />
+      <p className="nb-hand text-[28px]">{title}</p>
       <p className="text-sm text-muted mt-1.5 mb-6 mx-auto max-w-[32ch]">{desc}</p>
       <Button full onClick={onGo}>{cta}</Button>
     </div>

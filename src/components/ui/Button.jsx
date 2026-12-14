@@ -1,15 +1,15 @@
 const VARIANTS = {
-  primary: 'bg-white-btn text-bg font-semibold rounded-full',
-  secondary: 'bg-card text-fg font-semibold',
-  ghost: 'bg-transparent text-fg font-semibold',
+  primary: 'bg-white-btn text-bg font-extrabold nb-outline',
+  secondary: 'bg-card text-pen font-bold border-[1.6px] border-pen',
+  ghost: 'bg-transparent text-pen font-bold',
 }
 
 const SIZES = {
   // 54px is the mockup's primary button height; md stays above the 44px
   // minimum tap target.
-  lg: 'h-[54px] text-[18px] rounded-[27px] px-6',
-  md: 'h-[46px] text-[16px] rounded-[23px] px-5',
-  sm: 'h-11 text-[15px] rounded-[22px] px-4',
+  lg: 'h-[54px] text-[17px] rounded-[16px] px-6',
+  md: 'h-[46px] text-[16px] rounded-[14px] px-5',
+  sm: 'h-11 text-[15px] rounded-[12px] px-4',
 }
 
 export default function Button({

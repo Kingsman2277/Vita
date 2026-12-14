@@ -1,6 +1,7 @@
-// Card: a flat cream surface with a 24px radius. Flat on purpose: Warm
-// Instrument keeps one *raised* panel per screen (pass raised to get the
-// shadow), and lists sit on the page with thin lines rather than in boxes.
+// Card: a sheet of paper laid on the page, edged in faint pen. Flat on
+// purpose (pass raised for the one lifted panel on a screen); the colour
+// cards that carry a screen's main figure are <ColorCard> in Notebook.jsx,
+// and lists sit on the page's ruled lines rather than in boxes.
 export default function Card({
   children,
   as: As = 'div',
@@ -12,7 +13,7 @@ export default function Card({
   ...rest
 }) {
   const pad = padding === 'sm' ? 'px-4 py-3.5' : padding === 'lg' ? 'p-6' : 'p-5'
-  const base = `bg-card rounded-card ${raised ? 'shadow-panel' : ''} ${pad} ${className}`
+  const base = `bg-card rounded-[20px] border-[1.5px] border-pen-soft ${raised ? 'shadow-panel' : ''} ${pad} ${className}`
 
   // A clickable card is a real button, not a div with a handler — keyboard
   // users get it for free and screen readers announce it correctly.
