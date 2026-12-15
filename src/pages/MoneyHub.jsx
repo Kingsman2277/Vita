@@ -5,8 +5,8 @@ import SkeletonLoader from '../components/SkeletonLoader'
 import { useMoneyHub } from '../hooks/useMoneyHub'
 import { formatCurrency } from '../lib/helpers'
 import {
-  accountOf, billsLeft, buildFlags, cardOwing, gmailScript, monthFlows, nextBill,
-  owedTotals, runningBalance, safeToSpend,
+  accountOf, billsLeft, buildFlags, cardOwing, categoryLabel, gmailScript, knownBusinesses,
+  MONEY_CATEGORIES_IN, MONEY_CATEGORIES_OUT, monthFlows, nextBill, owedTotals, runningBalance, safeToSpend,
 } from '../lib/moneyHub'
 
 // Wealth · Hub (redesign D × C). What is safe to spend on a taped-in
@@ -125,7 +125,9 @@ function OwedNote({ info, onAdd, onOpen }) {
 
 function FeedRow({ t, onClick }) {
   const review = t.needs_review
+  const guess = !review && t.auto_sorted === 'guess'
   const isIn = t.direction === 'in'
+  const cat = categoryLabel(t.category)
   return (
     <button type="button" onClick={onClick} className="w-full flex items-center gap-3 py-3 text-left min-h-[56px]">
       <span aria-hidden="true" className={`w-8 shrink-0 text-center nb-hand text-[26px] leading-none ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-pen'}`}>
@@ -136,12 +138,15 @@ function FeedRow({ t, onClick }) {
           {review ? <Highlight>Alert to sort</Highlight> : t.merchant || (isIn ? 'Money in' : 'Spending')}
         </span>
         <span className="block mt-0.5 text-[13.5px] text-muted truncate">
-          {t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
+          {cat ? `${cat} · ` : ''}{t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
           {review && t.subject ? ` · ${t.subject}` : ''}
         </span>
       </span>
-      <span className={`shrink-0 text-[16px] font-bold tabular-nums ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-fg'}`}>
-        {review ? 'Sort →' : `${isIn ? '+' : '−'}${formatCurrency(t.amount)}`}
+      <span className="shrink-0 flex flex-col items-end">
+        <span className={`text-[16px] font-bold tabular-nums ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-fg'}`}>
+          {review ? 'Sort →' : `${isIn ? '+' : '−'}${formatCurrency(t.amount)}`}
+        </span>
+        {guess && <span className="nb-hand text-[16px] leading-none text-accent">check?</span>}
       </span>
     </button>
   )
@@ -245,7 +250,7 @@ export default function MoneyHub() {
                 <li key={f.key}>
                   <button
                     type="button"
-                    onClick={() => f.key === 'review' && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
+                    onClick={() => (f.key === 'review' || f.key === 'guesses') && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
                     className="w-full flex items-start gap-2.5 text-left py-1"
                   >
                     <span aria-hidden="true" className={`nb-hand text-[24px] leading-none mt-0.5 ${f.tone === 'attention' ? 'text-accent' : 'text-pen'}`}>
@@ -297,7 +302,7 @@ export default function MoneyHub() {
 
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
-      <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} />
+      <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} businesses={knownBusinesses(transactions, owed)} />
       <ConnectSheet open={sheet?.type === 'connect'} onClose={close} hub={hub} />
       <BottomSheet open={sheet?.type === 'safe'} onClose={close} title="Safe to spend">
         <div className="flex flex-col gap-2 text-[15px]">
@@ -388,13 +393,13 @@ function OwedSheet({ open, item, onClose, hub }) {
   )
 }
 
-function TxSheet({ open, item, onClose, hub, accounts }) {
-  const blank = { amount: '', direction: 'out', merchant: '', business: '', account_id: accounts.find(a => a.kind === 'chequing')?.id || '' }
+function TxSheet({ open, item, onClose, hub, accounts, businesses }) {
+  const blank = { amount: '', direction: 'out', merchant: '', category: '', business: '', account_id: accounts.find(a => a.kind === 'chequing')?.id || '' }
   const [f, setF] = useState(blank)
   useEffect(() => {
     if (!open) return
     setF(item
-      ? { amount: item.amount ? String(item.amount) : '', direction: item.direction, merchant: item.merchant || '', business: item.business || '', account_id: item.account_id || '' }
+      ? { amount: item.amount ? String(item.amount) : '', direction: item.direction, merchant: item.merchant || '', category: item.category || '', business: item.business || '', account_id: item.account_id || '' }
       : blank)
   }, [open, item]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }))
@@ -404,11 +409,14 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
       amount: Number(f.amount),
       direction: f.direction,
       merchant: f.merchant || null,
+      // Left blank on a new entry, Vita picks the category itself.
+      category: f.category || null,
       business: f.business && f.business !== PERSONAL ? f.business : null,
       account_id: f.account_id || null,
     }
     try {
-      if (item) await hub.updateTransaction(item.id, { ...row, needs_review: false })
+      // Saving confirms the category and business; Vita learns them for this merchant.
+      if (item) await hub.updateTransaction(item.id, { ...row, category: row.category || 'other', needs_review: false, auto_sorted: null })
       else await hub.addTransaction({ ...row, occurred_at: new Date().toISOString() })
       toast.success('Saved')
       onClose()
@@ -418,12 +426,15 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
     try { await hub.deleteTransaction(item.id); onClose() } catch (err) { toast.error(err?.message || 'Could not delete') }
   }
   return (
-    <BottomSheet open={open} onClose={onClose} title={item?.needs_review ? 'Sort this alert' : item ? 'Edit' : 'Add money in or out'}>
+    <BottomSheet open={open} onClose={onClose} title={item?.needs_review ? 'Sort this alert' : item?.auto_sorted === 'guess' ? 'Check this one' : item ? 'Edit' : 'Add money in or out'}>
       <form onSubmit={save} className="flex flex-col gap-3">
         {item?.subject && <p className="text-sm text-muted">Alert: {item.subject}</p>}
+        {item?.auto_sorted === 'guess' && !item?.needs_review && (
+          <p className="text-sm text-muted">Vita guessed the category{item.business ? ' and business' : ''}. Fix anything that's wrong and save; next time it sorts this place the same way.</p>
+        )}
         <div className="flex bg-seg-track rounded-[12px] p-1">
           {['out', 'in'].map(d => (
-            <button key={d} type="button" onClick={() => setF(s => ({ ...s, direction: d }))}
+            <button key={d} type="button" onClick={() => setF(s => ({ ...s, direction: d, category: s.direction === d ? s.category : '' }))}
               className={`flex-1 h-10 rounded-[9px] text-sm font-semibold ${f.direction === d ? 'bg-white-btn text-bg' : 'text-fg-2'}`}>
               {d === 'out' ? 'Money out' : 'Money in'}
             </button>
@@ -435,8 +446,15 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
           <option value="">No account</option>
           {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <input className={inputClass} value={f.business} onChange={set('business')} placeholder="Business (leave blank if personal)" />
-        <Button type="submit" full>Save</Button>
+        <select className={inputClass} value={f.category} onChange={set('category')} aria-label="Category">
+          <option value="">{item ? 'Category' : 'Category (Vita picks if blank)'}</option>
+          {(f.direction === 'in' ? MONEY_CATEGORIES_IN : MONEY_CATEGORIES_OUT).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+        <input className={inputClass} value={f.business} onChange={set('business')} list="vita-businesses" placeholder="Business (leave blank if personal)" />
+        <datalist id="vita-businesses">
+          {businesses.map(b => <option key={b} value={b} />)}
+        </datalist>
+        <Button type="submit" full>{item?.auto_sorted === 'guess' ? 'Looks right · Save' : 'Save'}</Button>
         {item && <Button variant="ghost" full onClick={remove}>Delete</Button>}
       </form>
     </BottomSheet>
