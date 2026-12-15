@@ -1,10 +1,11 @@
 // Information architecture for the design "D" redesign (docs/redesign §5).
 //
-// Five destinations: Today · Wealth · [+] · Health · Me (labels from the
-// Warm Instrument redesign; paths unchanged so bookmarks keep working). Money and Body are
+// Five destinations: Today · Wealth · [+] · Health · Vision. Your account
+// lives in the profile sheet behind the avatar (redesign step 5); old
+// paths redirect so bookmarks keep working. Money and Body are
 // containers — each holds segments that map onto the old standalone pages,
 // so a tab appears only when the user has at least one feature inside it.
-import { HealthIcon, MeIcon, TodayIcon, WealthIcon } from '../components/NavIcons'
+import { HealthIcon, TodayIcon, VisionIcon, WealthIcon } from '../components/NavIcons'
 
 export const MONEY_SEGMENTS = [
   { value: 'hub',      label: 'Hub',      feature: 'finance' },
@@ -21,12 +22,12 @@ export const BODY_SEGMENTS = [
 ]
 
 // `features: null` means the tab is always on — the user must be able to
-// reach Home and their account however the admin has gated things.
+// reach Today and their goals however the admin has gated things.
 export const TABS = [
   { to: '/home',  label: 'Today',  icon: TodayIcon,  features: null },
   { to: '/money', label: 'Wealth', icon: WealthIcon, features: ['finance', 'budget', 'summary'] },
   { to: '/body',  label: 'Health', icon: HealthIcon, features: ['workout', 'food', 'goals'] },
-  { to: '/me',    label: 'Me',    icon: MeIcon,      features: null },
+  { to: '/vision', label: 'Vision', icon: VisionIcon, features: null },
 ]
 
 export function visibleSegments(segments, hasFeature) {
@@ -48,5 +49,6 @@ export const LEGACY_REDIRECTS = {
   '/food': '/body/food',
   '/goals': '/body/progress',
   '/body-goals': '/body/progress',
-  '/settings': '/me',
+  '/settings': '/vision',
+  '/me': '/vision',
 }

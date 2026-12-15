@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { BottomSheet, Button, ColorCard, MarkerBar } from './ui'
 import { useGoals } from '../hooks/useGoals'
 import { formatCurrency } from '../lib/helpers'
+import { savingsName, savingsPlan } from '../lib/vision'
 
 /**
  * The savings goal, moved out of the old Goals page and onto Budget
@@ -22,19 +23,21 @@ function Field({ label, children }) {
 export default function SavingsGoalCard() {
   const { financialGoal, saveGoal } = useGoals()
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ saved_so_far: '', savings_target: '', timeline_months: '' })
+  const [form, setForm] = useState({ name: '', saved_so_far: '', savings_target: '', timeline_months: '' })
   const [saving, setSaving] = useState(false)
 
   const data = financialGoal?.data || {}
-  const target = Number(data.savings_target) || 0
-  const saved = Number(data.saved_so_far) || 0
-  const monthsLeft = Number(data.timeline_months) || 0
-
-  const pct = Math.min(100, (saved / target) * 100)
-  const perMonth = monthsLeft > 0 ? (target - saved) / monthsLeft : null
+  // Same plan Vision shows: months left run to the goal date.
+  const plan = savingsPlan(data, financialGoal?.target_date)
+  const target = plan?.target || 0
+  const saved = plan?.saved || 0
+  const monthsLeft = plan?.monthsLeft || 0
+  const pct = (plan?.ratio || 0) * 100
+  const perMonth = plan?.perMonth ?? null
 
   const openSheet = () => {
     setForm({
+      name: typeof data.name === 'string' ? data.name : '',
       saved_so_far: saved ? String(saved) : '',
       savings_target: target ? String(target) : '',
       timeline_months: monthsLeft ? String(monthsLeft) : '',
@@ -64,7 +67,7 @@ export default function SavingsGoalCard() {
     try {
       await saveGoal({
         type: 'financial',
-        data: { ...data, savings_target: nextTarget, timeline_months: months, saved_so_far: nextSaved },
+        data: { ...data, name: form.name.trim() || undefined, savings_target: nextTarget, timeline_months: months, saved_so_far: nextSaved },
         target_date: targetDate.toISOString().split('T')[0],
       })
       toast.success('Savings goal updated')
@@ -81,7 +84,7 @@ export default function SavingsGoalCard() {
       {/* The savings goal on the black card (redesign D × C). */}
       <ColorCard tone="black" tilt={0.9} tapeX="70%" tapeTilt={4}>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="nb-kicker">Savings goal</p>
+          <p className="nb-kicker">{target > 0 ? savingsName(data) : 'Savings goal'}</p>
           <button type="button" onClick={openSheet} className="min-h-11 -my-3 px-1 text-[14px] font-bold underline underline-offset-2">
             {target > 0 ? 'Edit' : 'Set up'}
           </button>
@@ -108,6 +111,14 @@ export default function SavingsGoalCard() {
       </ColorCard>
 
       <BottomSheet open={open} onClose={() => setOpen(false)} title="Savings goal">
+        <Field label="What it's for">
+          <input
+            type="text" maxLength={40}
+            value={form.name}
+            onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+            className="w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none" placeholder="Emergency fund"
+          />
+        </Field>
         <Field label="Target amount">
           <input
             type="number" inputMode="decimal" step="0.01"

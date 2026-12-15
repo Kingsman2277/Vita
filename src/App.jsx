@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import BottomNav from './components/ui/BottomNav'
 import QuickAddSheet from './components/QuickAddSheet'
+import ProfileSheet from './components/ProfileSheet'
 import Sidebar from './components/Sidebar'
 import SkeletonLoader from './components/SkeletonLoader'
 import Login from './pages/Login'
@@ -13,7 +14,7 @@ import Maintenance from './pages/Maintenance'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Money = lazy(() => import('./pages/Money'))
 const Body = lazy(() => import('./pages/Body'))
-const Me = lazy(() => import('./pages/Me'))
+const Vision = lazy(() => import('./pages/Vision'))
 const Admin = lazy(() => import('./pages/Admin'))
 const DevUI = lazy(() => import('./pages/DevUI'))
 import { LEGACY_REDIRECTS } from './lib/nav'
@@ -33,6 +34,7 @@ export default function App() {
   const { paused, loading: pauseLoading, recheck } = usePauseStatus(user?.id)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [quickAddType, setQuickAddType] = useState(null)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   // Any screen can open the + sheet on a given type (Today's "Log your
   // weight" row, for one) with openQuickAdd() from lib/quickAdd.js.
@@ -40,6 +42,13 @@ export default function App() {
     const onOpen = (e) => { setQuickAddType(e.detail?.type || null); setQuickAddOpen(true) }
     window.addEventListener('vita:quick-add', onOpen)
     return () => window.removeEventListener('vita:quick-add', onOpen)
+  }, [])
+
+  // The avatar on Today and Vision opens your profile (lib/profile.js).
+  useEffect(() => {
+    const onOpen = () => setProfileOpen(true)
+    window.addEventListener('vita:profile', onOpen)
+    return () => window.removeEventListener('vita:profile', onOpen)
   }, [])
 
   // While we resolve the persisted session, show a neutral shell instead
@@ -67,7 +76,7 @@ export default function App() {
 
           {/* Always available */}
           <Route path="/home" element={<Dashboard />} />
-          <Route path="/me" element={<Me />} />
+          <Route path="/vision" element={<Vision />} />
           <Route path="/admin" element={<Admin />} />
 
           {/* Tab containers — each filters its own segments by feature */}
@@ -91,6 +100,7 @@ export default function App() {
       </div>
       <BottomNav onQuickAdd={() => { setQuickAddType(null); setQuickAddOpen(true) }} />
       <QuickAddSheet open={quickAddOpen} preferredType={quickAddType} onClose={() => setQuickAddOpen(false)} />
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
     </div>
   )
 }

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
 import { goalProgress, monthPace, spendCurve, upcomingBills } from '../src/lib/today.js'
-import { computePace, RATE_WINDOW_DAYS } from '../src/lib/bodyAnalysis.js'
+import { computePace, paceNote, RATE_WINDOW_DAYS } from '../src/lib/bodyAnalysis.js'
+import { countdown, isoWeek, monthsUntil, runningStreak, savingsName, savingsPlan, sinceWords } from '../src/lib/vision.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -188,6 +189,68 @@ check('spend curve: one point a day, this month only', () => {
   assert.deepEqual(pts[1], [1 / 31, 0.15])
   assert.deepEqual(pts[3], [3 / 31, 0.35])
   assert.deepEqual(spendCurve([], 0), [])
+})
+
+check('savings: monthly amount comes from the goal date, not the frozen timeline', () => {
+  const today = new Date(2026, 11, 15)
+  const p = savingsPlan({ savings_target: 15000, saved_so_far: 6200, timeline_months: 30 }, '2027-11-15', today)
+  assert.equal(p.monthsLeft, 11)
+  assert.equal(Math.round(p.perMonth), 800)
+  assert.equal(Math.round(p.ratio * 100), 41)
+  assert.equal(p.reached, false)
+})
+check('savings: no date falls back to timeline, done goals ask for nothing', () => {
+  const p = savingsPlan({ savings_target: 1200, saved_so_far: 0, timeline_months: 12 }, null)
+  assert.equal(p.perMonth, 100)
+  const done = savingsPlan({ savings_target: 1000, saved_so_far: 1200 }, '2027-01-01')
+  assert.equal(done.reached, true)
+  assert.equal(done.perMonth, null)
+  assert.equal(done.ratio, 1)
+  assert.equal(savingsPlan({ savings_target: 0 }), null)
+})
+check('savings: a goal date this month asks for the whole remainder', () => {
+  const p = savingsPlan({ savings_target: 500, saved_so_far: 200 }, '2026-12-20', new Date(2026, 11, 15))
+  assert.equal(p.monthsLeft, 0)
+  assert.equal(p.perMonth, 300)
+  assert.equal(monthsUntil('2026-01-01', new Date(2026, 11, 15)), 0)
+})
+check('savings: name falls back to Emergency fund', () => {
+  assert.equal(savingsName({ name: '  Japan trip ' }), 'Japan trip')
+  assert.equal(savingsName({}), 'Emergency fund')
+  assert.equal(savingsName(null), 'Emergency fund')
+})
+check('streak: a run that ended yesterday is still alive', () => {
+  const today = new Date(2026, 11, 15, 9)
+  const s = runningStreak(['2026-12-14', '2026-12-13', '2026-12-12', '2026-12-10'], today)
+  assert.equal(s.days, 3)
+  assert.equal(s.loggedToday, false)
+  assert.equal(s.since.getDate(), 12)
+  const t = runningStreak(['2026-12-15', '2026-12-14', new Date(2026, 11, 13, 22, 30)], today)
+  assert.equal(t.days, 3)
+  assert.equal(t.loggedToday, true)
+  assert.equal(runningStreak(['2026-12-12'], today).days, 0)
+})
+check('streak: "since" reads like a person', () => {
+  const today = new Date(2026, 11, 15)
+  assert.equal(sinceWords(new Date(2026, 10, 3), today), 'since early November')
+  assert.equal(sinceWords(new Date(2025, 11, 25), today), 'since late December 2025')
+  assert.match(sinceWords(new Date(2026, 11, 12), today), /^since [A-Z][a-z]+day$/)
+  assert.equal(sinceWords(new Date(2026, 11, 1), today), 'since Dec 1')
+})
+check('vision: week number and countdowns', () => {
+  assert.deepEqual(isoWeek(new Date(2026, 11, 14)), { year: 2026, week: 51 })
+  assert.deepEqual(isoWeek(new Date(2027, 0, 1)), { year: 2026, week: 53 })
+  const today = new Date(2026, 11, 15)
+  assert.equal(countdown('2026-12-15', today), 'today')
+  assert.equal(countdown('2026-12-18', today), '3 days away')
+  assert.equal(countdown('2027-02-15', today), 'about 9 weeks away')
+  assert.equal(countdown('2026-12-01', today), 'about 2 weeks ago')
+})
+check('weight pace words: one sentence for every screen', () => {
+  const today = new Date(2026, 11, 15)
+  assert.equal(paceNote({ reached: true }, 178, null, today).text, "you've reached 178, nice work")
+  assert.equal(paceNote({ status: 'green', projectedDate: '2027-02-10' }, 178, null, today).text, 'on this pace: 178 by about Feb 10')
+  assert.equal(paceNote(null, 178), null)
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)

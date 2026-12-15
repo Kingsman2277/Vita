@@ -400,3 +400,37 @@ export function logsInMonth(logs, year, month) {
     return d && d.getFullYear() === year && d.getMonth() === month
   })
 }
+
+// ─── Pace in words ─── shared by Health → Progress, the Insights card and
+// Vision, so the date and wording never differ between screens.
+
+/** "Feb 8", with the year when it's far off. */
+export function dayLabel(iso, today = new Date()) {
+  const d = parseDateLocal(iso)
+  if (!d) return ''
+  const far = Math.abs(d - today) > 300 * 86400000
+  return d.toLocaleDateString('en-US', far ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })
+}
+
+/**
+ * The handwritten pace note under the chart, from computePace's own
+ * status and projected date. Sage = on track, mustard = a little behind,
+ * orange = off pace; the words say it too.
+ */
+export function paceNote(pace, targetWeight, targetDate, today = new Date()) {
+  if (!targetWeight || !pace) return null
+  if (pace.reached) {
+    return { text: `you've reached ${targetWeight}, nice work`, cls: 'text-sage' }
+  }
+  const when = pace.projectedDate ? dayLabel(pace.projectedDate, today) : null
+  const goalDay = targetDate ? dayLabel(targetDate, today) : null
+  if (pace.status === 'green' && when) return { text: `on this pace: ${targetWeight} by about ${when}`, cls: 'text-sage' }
+  if (pace.status === 'yellow' && when) {
+    return { text: `a little behind: ${targetWeight} by about ${when}${goalDay ? `, goal ${goalDay}` : ''}`, cls: 'text-mustard' }
+  }
+  if (pace.status === 'red') {
+    if (when) return { text: `off pace: ${targetWeight} by about ${when}${goalDay ? `, after your ${goalDay} goal` : ''}`, cls: 'text-accent' }
+    return { text: `off pace: the trend is moving away from ${targetWeight}`, cls: 'text-accent' }
+  }
+  return { text: 'a few more weigh-ins and a date shows up here', cls: 'text-pen-2' }
+}

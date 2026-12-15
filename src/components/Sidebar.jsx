@@ -5,6 +5,7 @@ import { useFeatures } from '../hooks/useFeatures'
 import { AdminIcon, PlusIcon } from './NavIcons'
 import { isTabVisible, TABS } from '../lib/nav'
 import { Scribble } from './ui'
+import { openProfile } from '../lib/profile'
 
 /**
  * Desktop rail (>=768px). Same four destinations and the same "+" as the
@@ -69,7 +70,12 @@ export default function Sidebar({ onQuickAdd }) {
       )}
 
       {username && (
-        <div className="flex items-center gap-[10px] px-5 py-4">
+        <button
+          type="button"
+          onClick={openProfile}
+          aria-label="Profile and settings"
+          className="flex items-center gap-[10px] mx-3 mb-2 px-2 py-2 rounded-[14px] text-left hover:bg-[var(--nb-highlight)]/40"
+        >
           <div
             className="w-9 h-9 shrink-0 rounded-full grid place-items-center bg-card border-2 border-pen nb-hand text-[19px] uppercase"
             aria-hidden="true"
@@ -78,9 +84,9 @@ export default function Sidebar({ onQuickAdd }) {
           </div>
           <div className="min-w-0">
             <p className="nb-hand text-[21px] truncate leading-tight capitalize pr-1.5">{username}</p>
-            <p className="text-[11px] text-muted leading-tight mt-[1px]">Vita v1.0</p>
+            <p className="text-[11px] text-muted leading-tight mt-[1px]">Profile &amp; settings</p>
           </div>
-        </div>
+        </button>
       )}
     </aside>
   )
