@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { AreaChart, Button, Card, IconButton, StatTile, TagPill } from './ui'
+import { AreaChart, Button, ColorCard, IconButton, Scribble, SectionHeader } from './ui'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
 
 /**
  * Full-screen confirmation after the last exercise of the day is ticked
- * (docs/redesign §6.3, mockups/d3-workout.png).
+ * (docs/redesign §6.3), as a fresh page of the notebook: a big sage tick
+ * drawn in, the summary on a taped-in sage card, the numbers printed.
  *
  * Everything here comes from data the app already tracks. The reference
  * images show duration, calories burned and heart rate — none of which
@@ -25,12 +26,28 @@ function parseSetsReps(text) {
   return { sets, reps }
 }
 
-function SummaryCell({ label, value }) {
+function SummaryCell({ label, value, wide = false }) {
   return (
-    <div>
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="text-[17px] font-bold text-fg tabular-nums mt-0.5">{value}</p>
+    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}>
+      <p className="text-[13px] font-semibold opacity-85">{label}</p>
+      <p className="text-[18px] font-bold tabular-nums mt-0.5 leading-snug">{value}</p>
     </div>
+  )
+}
+
+// A wobbly pen circle with a tick that draws itself in.
+function BigTick() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 100 100" className="w-[104px] h-[104px]">
+      <path
+        d="M50 6 C 76 5, 95 24, 94 50 C 93 77, 74 95, 49 94 C 23 93, 6 75, 7 49 C 8 25, 26 8, 53 7"
+        fill="var(--wi-sage-soft)"
+        stroke="var(--wi-sage)"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <path className="nb-draw" d="M28 52 L44 68 L74 32" fill="none" stroke="var(--wi-sage)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 
@@ -76,93 +93,79 @@ export default function WorkoutComplete({ open, onClose, exercises = [], dayLabe
   const sinceFirst = series.length > 1 ? latest - series[0].lb : null
 
   return createPortal(
-    <div className="fixed inset-0 z-[110] bg-bg overflow-y-auto" role="dialog" aria-modal="true" aria-label="Workout logged">
-      {/* Sunburst: repeating wedges masked to a soft circle, with an
-          orange glow behind the badge. Decorative only. */}
-      <div className="absolute inset-x-0 top-0 h-[460px] pointer-events-none" aria-hidden="true">
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'repeating-conic-gradient(from 0deg at 50% 46%, rgb(217 98 43 / .08) 0 9deg, transparent 9deg 18deg)',
-            maskImage: 'radial-gradient(circle at 50% 46%, #000 30%, transparent 72%)',
-            WebkitMaskImage: 'radial-gradient(circle at 50% 46%, #000 30%, transparent 72%)',
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{ background: 'radial-gradient(circle at 50% 46%, rgb(217 98 43 / .22), transparent 60%)' }}
-        />
-      </div>
+    <div className="nb-sheet fixed inset-0 z-[110] bg-bg overflow-y-auto" role="dialog" aria-modal="true" aria-label="Workout logged">
+      {/* The page's red margin line (phones), as on every other page. */}
+      <i aria-hidden="true" className="md:hidden fixed top-0 bottom-0 w-[1.5px] pointer-events-none" style={{ left: 'calc(env(safe-area-inset-left, 0px) + 18px)', background: 'var(--nb-margin)' }} />
 
       <div
-        className="relative mx-auto w-full max-w-[640px] px-4 pb-8"
+        className="relative mx-auto w-full max-w-[640px] pl-[30px] pr-[18px] md:px-10 pb-8"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
       >
-        <IconButton
-          label="Close"
-          onClick={onClose}
-          icon={
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          }
-        />
+        <div className="flex justify-end">
+          <IconButton
+            label="Close"
+            onClick={onClose}
+            icon={
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            }
+          />
+        </div>
 
-        <div className="flex flex-col items-center text-center pt-6 pb-8">
-          <div
-            className="w-[88px] h-[88px] rounded-full bg-accent grid place-items-center"
-            style={{ boxShadow: '0 10px 40px rgb(217 98 43 / .4)' }}
-            aria-hidden="true"
-          >
-            <svg className="w-11 h-11 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-            </svg>
-          </div>
-          <h1 className="text-[26px] font-bold tracking-[-0.02em] text-fg mt-5">Workout logged!</h1>
-          <p className="text-[15px] text-muted mt-1.5">
-            {dateLabel} session done{streak > 0 && ` — ${streak}-day streak 🔥`}
+        <div className="flex flex-col items-center text-center pb-8">
+          <BigTick />
+          <h1 className="nb-hand text-[50px] leading-[1] mt-4">Workout logged!</h1>
+          <Scribble width={210} className="mx-auto mt-1" />
+          <p className="text-[16px] text-muted mt-3">
+            {dateLabel} session done{streak > 0 && <> · <span className="font-semibold text-fg tabular-nums">{streak}-day streak</span></>}
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          <Card>
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[17px] font-semibold text-fg">Workout summary</h2>
-              {dayLabel && <TagPill icon={<span aria-hidden="true">🏋</span>}>{dayLabel}</TagPill>}
-            </div>
+        <div className="flex flex-col gap-8">
+          <ColorCard tone="sage" tilt={-1}>
+            <p className="nb-kicker">{dayLabel ? `${dayLabel} · summary` : 'Workout summary'}</p>
+            <p className="nb-figure text-[56px] mt-1.5">
+              {exercises.length}<span className="text-[24px] tracking-normal">/{exercises.length}</span>
+            </p>
+            <p className="text-[14px] font-semibold mt-1">exercises done</p>
 
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 mt-4">
-              <SummaryCell label="Exercises" value={`${exercises.length} / ${exercises.length}`} />
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 mt-5 pt-4 border-t border-white/25">
               {summary.parsedAll && <SummaryCell label="Sets finished" value={`${summary.sets} sets`} />}
               {summary.parsedAll && <SummaryCell label="Total reps" value={summary.reps.toLocaleString()} />}
               {summary.volume > 0 && (
                 <SummaryCell label="Volume" value={`${Math.round(summary.volume).toLocaleString()} lb`} />
               )}
-              {summary.top && (
-                <SummaryCell label="Top weight" value={`${summary.top.weight} lb · ${summary.top.name}`} />
-              )}
               {weekStats && (
                 <SummaryCell label="This week" value={`${weekStats.completedCount} of ${weekStats.days.length} days`} />
               )}
+              {summary.top && (
+                <SummaryCell wide label="Top weight" value={`${summary.top.weight} lb · ${summary.top.name}`} />
+              )}
             </div>
-          </Card>
+          </ColorCard>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <StatTile icon="🏋" label="Exercises" value={exercises.length} />
-            <StatTile icon="🔥" label="Streak" value={`${streak} ${streak === 1 ? 'day' : 'days'}`} />
-            {latest != null && <StatTile icon="⚖️" label="Weight" value={`${latest.toFixed(1)} lb`} />}
+          {/* Streak and today's weight on the ruled lines. */}
+          <div className="grid grid-cols-2 border-y border-divider">
+            <div className="py-3 pr-3">
+              <p className="wi-label">Streak</p>
+              <p className="text-[24px] font-extrabold tabular-nums mt-0.5">{streak} <span className="text-[15px] font-semibold text-muted">{streak === 1 ? 'day' : 'days'}</span></p>
+            </div>
+            {latest != null && (
+              <div className="py-3 pl-4 border-l border-divider">
+                <p className="wi-label">Weight</p>
+                <p className="text-[24px] font-extrabold tabular-nums mt-0.5">{latest.toFixed(1)} <span className="text-[15px] font-semibold text-muted">lb</span></p>
+              </div>
+            )}
           </div>
 
           {series.length > 1 && (
-            <Card>
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-[17px] font-semibold text-fg">Body weight</h2>
-                {sinceFirst != null && (
-                  <p className="text-[13px] text-muted">
-                    {sinceFirst < 0 ? '−' : '+'}{Math.abs(sinceFirst).toFixed(1)} lb over 90 days
-                  </p>
-                )}
-              </div>
+            <section>
+              <SectionHeader
+                plain
+                title="Body weight"
+                meta={sinceFirst != null ? `${sinceFirst < 0 ? '−' : '+'}${Math.abs(sinceFirst).toFixed(1)} lb over 90 days` : undefined}
+              />
               <AreaChart
                 data={series}
                 xKey="d"
@@ -170,13 +173,13 @@ export default function WorkoutComplete({ open, onClose, exercises = [], dayLabe
                 showAxis={false}
                 height={150}
                 refLine={isFinite(target) ? { y: target, label: `Goal ${target}` } : undefined}
-                className="mt-3"
+                className="mt-2"
               />
-            </Card>
+            </section>
           )}
-        </div>
 
-        <Button full className="mt-6" onClick={onClose}>Done</Button>
+          <Button full onClick={onClose}>Done</Button>
+        </div>
       </div>
     </div>,
     document.body

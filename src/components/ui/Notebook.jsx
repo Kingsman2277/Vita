@@ -68,7 +68,7 @@ export function DrawnLine({ points = [], pace = true, color = 'currentColor', wi
 const MARKER = {
   mustard: 'rgb(226 180 69 / 0.62)',
   orange: 'rgb(217 98 43 / 0.75)',
-  sage: 'rgb(93 132 86 / 0.55)',
+  sage: 'var(--nb-marker-sage)', // brighter at night, see app.css
   gold: 'rgb(226 180 69 / 0.95)', // mustard that holds up on the black card
 }
 export function MarkerBar({ value = 0, pace, tone = 'mustard', height = 14, className = '' }) {
