@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
 import { goalProgress, monthPace, spendCurve, upcomingBills } from '../src/lib/today.js'
+import { computePace, RATE_WINDOW_DAYS } from '../src/lib/bodyAnalysis.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -137,6 +138,46 @@ check('goal progress: 192 → 178, now 184.5 is 54%', () => {
   assert.equal(goalProgress(192, 190, 192), null)
   assert.equal(goalProgress(150, 155, 160), 0.5) // gaining works too
 })
+check('weight rate: last 4 weeks only', () => {
+  assert.equal(RATE_WINDOW_DAYS, 28)
+  // Eight weeks: gaining 1 lb a week for the first four, then losing
+  // 1 lb a week for the last four. Only the losing stretch counts.
+  const day = n => { const d = new Date(2026, 9, 19); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+  const logs = []
+  for (let i = 0; i <= 28; i += 2) logs.push({ date: day(i), weight: 180 + i / 7 })
+  for (let i = 30; i <= 56; i += 2) logs.push({ date: day(i), weight: 184 - (i - 28) / 7 })
+  const pace = computePace(logs, { target_weight: 170 }, new Date(2026, 11, 14))
+  assert.ok(Math.abs(pace.slopePerDay * 7 + 1) < 0.01, `rate ${pace.slopePerDay * 7}`)
+  assert.equal(pace.status, 'green')
+})
+check('weight rate: one weigh-in in 4 weeks is not a trend', () => {
+  const pace = computePace([{ date: '2026-10-01', weight: 190 }, { date: '2026-12-14', weight: 185 }], { target_weight: 178 }, new Date(2026, 11, 14))
+  assert.equal(pace.status, 'unknown')
+})
+
+check('weight rate: shown without a goal, same number as with one', () => {
+  const logs = [{ date: '2026-11-20', weight: 188 }, { date: '2026-12-04', weight: 186.5 }, { date: '2026-12-14', weight: 185 }]
+  const today = new Date(2026, 11, 14)
+  const none = computePace(logs, {}, today)
+  const blank = computePace(logs, { target_weight: null }, today)
+  const goal = computePace(logs, { target_weight: 178 }, today)
+  assert.equal(none.status, 'unknown')
+  assert.ok(none.slopePerDay < 0)
+  assert.equal(blank.status, 'unknown') // a cleared goal is not a goal of 0
+  assert.equal(none.slopePerDay, goal.slopePerDay)
+  assert.equal(goal.reached, false)
+})
+
+check('weight goal: reached is a flag, not a label', () => {
+  const pace = computePace([{ date: '2026-12-10', weight: 180 }, { date: '2026-12-14', weight: 177.5 }], { target_weight: 178 }, new Date(2026, 11, 14))
+  assert.equal(pace.reached, true)
+  assert.equal(pace.status, 'green')
+  const gain = computePace([{ date: '2026-12-10', weight: 150 }, { date: '2026-12-14', weight: 156 }], { target_weight: 155 }, new Date(2026, 11, 14))
+  assert.equal(gain.reached, true)
+  const notYet = computePace([{ date: '2026-12-10', weight: 186 }, { date: '2026-12-14', weight: 185 }], { target_weight: 178 }, new Date(2026, 11, 14))
+  assert.equal(notYet.reached, false)
+})
+
 check('spend curve: one point a day, this month only', () => {
   const pts = spendCurve([
     { date: '2026-12-01', amount: 100 }, { date: '2026-12-01', amount: 50 },
