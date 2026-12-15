@@ -6,7 +6,8 @@ import { useMoneyHub } from '../hooks/useMoneyHub'
 import { formatCurrency } from '../lib/helpers'
 import {
   accountOf, billsLeft, buildFlags, cardOwing, categoryLabel, gmailScript, knownBusinesses,
-  MONEY_CATEGORIES_IN, MONEY_CATEGORIES_OUT, monthFlows, nextBill, owedTotals, runningBalance, safeToSpend,
+  MONEY_CATEGORIES_IN, MONEY_CATEGORIES_OUT, monthFlows, nextBill, owedCandidates, owedLeft, owedTotals,
+  runningBalance, safeToSpend, settleOwed,
 } from '../lib/moneyHub'
 
 // Wealth · Hub (redesign D × C). What is safe to spend on a taped-in
@@ -112,9 +113,12 @@ function OwedNote({ info, onAdd, onOpen }) {
               <span className="text-[12.5px] font-medium block truncate opacity-85">
                 {o.business || 'Other'}{o.what ? ` · ${o.what}` : ''}{o.due_on ? ` · due ${shortDate(o.due_on)}` : ''}
               </span>
+              {Number(o.paid_amount) > 0 && (
+                <span className="text-[12.5px] font-semibold block opacity-85">paid {formatCurrency(o.paid_amount)} of {formatCurrency(o.amount)} so far</span>
+              )}
             </span>
             <span className="shrink-0 text-[15px] font-bold tabular-nums">
-              {!o.currency || o.currency === 'CAD' ? formatCurrency(o.amount) : `${o.currency} ${Number(o.amount).toFixed(2)}`}
+              {!o.currency || o.currency === 'CAD' ? formatCurrency(owedLeft(o)) : `${o.currency} ${owedLeft(o).toFixed(2)}`}
             </span>
           </button>
         ))}
@@ -359,7 +363,10 @@ export default function MoneyHub() {
                 <li key={f.key}>
                   <button
                     type="button"
-                    onClick={() => (f.key === 'review' || f.key === 'guesses') && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
+                    onClick={() => {
+                      if (f.tx) setSheet({ type: 'match', item: f.tx })
+                      else if (f.key === 'review' || f.key === 'guesses') document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })
+                    }}
                     className="w-full flex items-start gap-2.5 text-left py-1"
                   >
                     <span aria-hidden="true" className={`nb-hand text-[24px] leading-none mt-0.5 ${f.tone === 'attention' ? 'text-accent' : 'text-pen'}`}>
@@ -430,6 +437,7 @@ export default function MoneyHub() {
 
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
+      <MatchSheet open={sheet?.type === 'match'} t={sheet?.item} owed={owed} onClose={close} hub={hub} />
       <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} businesses={businesses} />
       <QuickPick
         open={sheet?.type === 'pick-cat'}
@@ -547,6 +555,9 @@ function OwedSheet({ open, item, onClose, hub }) {
         <label className="text-xs text-muted">Due date (optional)</label>
         <input className={inputClass} type="date" value={f.due_on} onChange={set('due_on')} />
         <Button type="submit" full>Save</Button>
+        {item && Number(item.paid_amount) > 0 && (
+          <p className="text-sm text-muted">Paid {formatCurrency(item.paid_amount)} so far · {formatCurrency(owedLeft(item))} left</p>
+        )}
         {item && <Button variant="secondary" full onClick={paid}>Mark as paid</Button>}
       </form>
     </BottomSheet>
@@ -694,6 +705,84 @@ function ConnectSheet({ open, onClose, hub }) {
 }
 
 // One-tap chooser used by the swipe actions.
+// "Is this PhotoboothTO paying the $307?" Asked once per payment that might
+// settle money owed to you. Linking it also tags the payment with that
+// business, so Vita knows this payer next time.
+function MatchSheet({ open, t, owed, onClose, hub }) {
+  const candidates = useMemo(() => (t ? owedCandidates({ ...t, owed_checked: false }, owed) : []), [t, owed])
+  const [pick, setPick] = useState(null)
+  const [busy, setBusy] = useState(false)
+  // Pre-pick only a confident match; otherwise you tap the one it's for.
+  useEffect(() => { if (open) setPick(candidates[0]?.score >= 2 ? candidates[0].owed.id : null) }, [open, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!t) return null
+  const chosen = candidates.find(c => c.owed.id === pick)
+  const amount = Number(t.amount)
+  const short = chosen && Math.round(amount * 100) < Math.round(chosen.left * 100)
+  const rest = chosen ? chosen.left - amount : 0
+
+  const answer = async mode => {
+    setBusy(true)
+    try {
+      if (mode === 'none') {
+        await hub.updateTransaction(t.id, { owed_checked: true })
+        toast.success('Got it, not money owed')
+      } else {
+        const o = chosen.owed
+        await hub.updateOwed(o.id, settleOwed(o, amount, mode))
+        await hub.updateTransaction(t.id, {
+          owed_id: o.id,
+          owed_checked: true,
+          business: o.business || t.business || null,
+          category: !t.category || t.category === 'other' ? 'transfer_in' : t.category,
+          auto_sorted: null,
+        })
+        toast.success(mode === 'part' ? `${formatCurrency(rest)} still owed by ${o.who}` : `${o.who}: paid ✓`)
+      }
+      onClose()
+    } catch (err) { toast.error(err?.message || 'Could not save') }
+    setBusy(false)
+  }
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title={`${formatCurrency(amount)} came in`}>
+      <div className="flex flex-col gap-3">
+        <p className="text-[15px] text-fg-2">
+          {t.merchant ? `From ${t.merchant}` : 'Money in'} · {shortDate(t.occurred_at)}. {chosen ? 'Is this what it\'s for?' : 'Tap what it\'s for.'}
+        </p>
+        <div className="flex flex-col gap-2">
+          {candidates.map(c => {
+            const on = c.owed.id === pick
+            return (
+              <button
+                key={c.owed.id}
+                type="button"
+                onClick={() => setPick(c.owed.id)}
+                aria-pressed={on}
+                className={`w-full flex items-baseline justify-between gap-3 text-left px-3.5 py-2.5 rounded-[12px] border-[1.5px] ${on ? 'bg-white-btn text-bg border-transparent' : 'bg-card-2 text-fg border-divider'}`}
+              >
+                <span className="min-w-0">
+                  <span className="text-[15px] font-semibold block truncate">{c.owed.business || c.owed.who}</span>
+                  <span className="text-[12.5px] block truncate opacity-80">{c.owed.what || c.owed.who}</span>
+                </span>
+                <span className="shrink-0 text-[15px] font-bold tabular-nums">{formatCurrency(c.left)}</span>
+              </button>
+            )
+          })}
+        </div>
+        {chosen && short ? (
+          <>
+            <Button full disabled={busy} onClick={() => answer('full')}>Paid in full · we agreed on {formatCurrency(amount)}</Button>
+            <Button variant="secondary" full disabled={busy} onClick={() => answer('part')}>Part payment · {formatCurrency(rest)} still owed</Button>
+          </>
+        ) : chosen ? (
+          <Button full disabled={busy} onClick={() => answer('full')}>Yes, that's paid</Button>
+        ) : null}
+        <Button variant="ghost" full disabled={busy} onClick={() => answer('none')}>Not for any of these</Button>
+      </div>
+    </BottomSheet>
+  )
+}
+
 function QuickPick({ open, title, options, current, onPick, onClose, footer }) {
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
