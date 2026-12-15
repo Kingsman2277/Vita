@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AppHeader, BottomSheet, Button, ColorCard, Group, Highlight, SectionHeader, Sticky } from '../components/ui'
+import { AppHeader, BottomSheet, Button, ColorCard, Group, Highlight, SectionHeader, SegmentedControl, Sticky } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import { useMoneyHub } from '../hooks/useMoneyHub'
 import { formatCurrency } from '../lib/helpers'
@@ -287,11 +287,11 @@ export default function MoneyHub() {
         <p className="nb-hand text-[28px]">{connected ? 'CIBC alerts are connected' : 'Connect CIBC alerts'}</p>
         <p className="text-[14.5px] leading-relaxed text-muted mt-1">
           {connected
-            ? `Last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Make a new script if you ever need to reinstall it.`
-            : 'A small script in your own Gmail sends each CIBC alert here. It takes about two minutes, and Vita never sees your bank login.'}
+            ? `Last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Make a new key if you ever need to reconnect.`
+            : 'Zapier or a small Google script sends each CIBC alert email here. It takes a few minutes, and Vita never sees your bank login.'}
         </p>
         <Button className="mt-4" variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
-          {connected ? 'Make a new script' : 'Get my script'}
+          {connected ? 'Make a new key' : 'Connect alerts'}
         </Button>
       </ColorCard>
 
@@ -444,37 +444,72 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
 }
 
 function ConnectSheet({ open, onClose, hub }) {
+  const [mode, setMode] = useState('zapier')
   const [script, setScript] = useState('')
+  const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (!open) setScript('') }, [open])
+  useEffect(() => { if (!open) { setScript(''); setKey('') } }, [open])
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ingest-bank-alert`
+  const host = (() => { try { return new URL(url).host } catch { return '' } })()
   const make = async () => {
     setBusy(true)
     try {
       const token = await hub.createToken()
-      setScript(gmailScript({ url, token }))
-    } catch (err) { toast.error(err?.message || 'Could not make the script') }
+      if (mode === 'zapier') setKey(token)
+      else setScript(gmailScript({ url, token }))
+    } catch (err) { toast.error(err?.message || 'Could not make your key') }
     setBusy(false)
   }
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(script); toast.success('Copied') } catch { toast.error('Select the text and copy it') }
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast.success('Copied') } catch { toast.error('Select the text and copy it') }
   }
   return (
     <BottomSheet open={open} onClose={onClose} title="Connect CIBC alerts">
-      <ol className="text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
-        <li>Make sure CIBC sends its alerts to the Gmail you use here.</li>
-        <li>Tap the button below and copy your script. It only works for your account; a new one replaces the old.</li>
-        <li>Open script.google.com on a computer, choose New project, delete what's there and paste.</li>
-        <li>Choose the <b>setup</b> function and press Run. Google asks you to allow Gmail access; allow it.</li>
-      </ol>
-      {!script ? (
-        <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my script'}</Button>
+      <SegmentedControl
+        value={mode}
+        onChange={(v) => { setMode(v); setScript(''); setKey('') }}
+        options={[{ value: 'zapier', label: 'Zapier' }, { value: 'script', label: 'Google script' }]}
+      />
+      {mode === 'zapier' ? (
+        <>
+          <ol className="mt-4 text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
+            <li>Tap the button below to make your Vita key. A new key replaces the old one.</li>
+            <li>In Zapier, open Apps, choose Add connection, then API by Zapier.</li>
+            <li>Pick <b>Static Headers</b>. Paste the header line into Headers and the address into Domain filter. Name it Vita.</li>
+            <li>Tell Claude it's connected, and it will switch the workflow on.</li>
+          </ol>
+          {!key ? (
+            <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my Zapier key'}</Button>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <p className="text-xs text-muted">Header line</p>
+              <input readOnly value={`X-Vita-Key: ${key}`} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
+              <Button full onClick={() => copy(`X-Vita-Key: ${key}`)}>Copy header line</Button>
+              <p className="text-xs text-muted mt-2">Domain filter</p>
+              <input readOnly value={host} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
+              <Button full variant="secondary" onClick={() => copy(host)}>Copy address</Button>
+              <p className="text-xs text-muted">Keep this key private: anything holding it can add alerts to your hub. You'll only see it once.</p>
+            </div>
+          )}
+        </>
       ) : (
-        <div className="mt-4 flex flex-col gap-2">
-          <textarea readOnly value={script} className={`${inputClass} font-mono text-[11px] h-48 py-2`} onFocus={e => e.target.select()} />
-          <Button full onClick={copy}>Copy script</Button>
-          <p className="text-xs text-muted">Keep this script private: it lets anything holding it add alerts to your hub. You'll only see it once.</p>
-        </div>
+        <>
+          <ol className="mt-4 text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
+            <li>Make sure CIBC sends its alerts to the Gmail you use here.</li>
+            <li>Tap the button below and copy your script. It only works for your account; a new one replaces the old.</li>
+            <li>Open script.google.com on a computer, choose New project, delete what's there and paste.</li>
+            <li>Choose the <b>setup</b> function and press Run. Google asks you to allow Gmail access; allow it.</li>
+          </ol>
+          {!script ? (
+            <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my script'}</Button>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <textarea readOnly value={script} className={`${inputClass} font-mono text-[11px] h-48 py-2`} onFocus={e => e.target.select()} />
+              <Button full onClick={() => copy(script)}>Copy script</Button>
+              <p className="text-xs text-muted">Keep this script private: it lets anything holding it add alerts to your hub. You'll only see it once.</p>
+            </div>
+          )}
+        </>
       )}
     </BottomSheet>
   )
