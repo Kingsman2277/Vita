@@ -1,18 +1,62 @@
 import { useState, useMemo, useEffect } from 'react'
 import toast from 'react-hot-toast'
-import Modal from '../components/Modal'
 import SkeletonLoader from '../components/SkeletonLoader'
 import SavingsGoalCard from '../components/SavingsGoalCard'
-import { AppHeader, Button, Card, ProgressBar, SectionHeader, TagPill } from '../components/ui'
+import { AppHeader, BottomSheet, Button, ColorCard, Group, MarkerBar, SectionHeader } from '../components/ui'
 import { useBudget } from '../hooks/useBudget'
 import { useExpenses } from '../hooks/useExpenses'
-import { formatCurrency, formatDate, BUDGET_ALLOCATIONS, getCategoryEmoji } from '../lib/helpers'
+import { formatCurrency, formatDate, BUDGET_ALLOCATIONS } from '../lib/helpers'
+import { monthPace } from '../lib/today'
 import {
   getMonthExpenses,
   isDiscretionary,
   normalizeCategory,
   reconcileTotals,
 } from '../lib/financeReconciliation'
+
+// Wealth · Budget (redesign D × C). What's been spent against the month's
+// spending money, printed big with a highlighter bar and a pen tick for
+// pace; each category on the ruled lines; the savings goal on a black
+// card; and the bills that come out every month, grouped.
+
+// Inputs written on the page's line: no box, a pen underline.
+const LINE_INPUT = 'w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none'
+
+const RECURRING_CATS = [
+  ['subscription', 'Subscriptions'],
+  ['housing', 'Housing'],
+  ['car', 'Car'],
+  ['family', 'Family'],
+  ['other', 'Other'],
+]
+
+function money0(n) {
+  return formatCurrency(Math.round(n)).replace(/\.00$/, '')
+}
+
+function Amount({ value }) {
+  // Cents step back.
+  const [whole, cents] = formatCurrency(value).split('.')
+  return <>{whole}<span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span></>
+}
+
+function Field({ label, id, children }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="wi-label">{label}</label>
+      {children}
+    </div>
+  )
+}
+
+function FlowRow({ label, value, tone, bold }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 py-2 ${bold ? 'border-t-2 border-pen mt-1 pt-2.5' : ''}`}>
+      <span className={bold ? 'font-bold text-fg' : 'text-fg-2'}>{label}</span>
+      <span className={`tabular-nums font-bold ${tone || 'text-fg'}`}>{value}</span>
+    </div>
+  )
+}
 
 export default function Budget() {
   const { budget, recurring, loading, saveBudget, addRecurring, updateRecurring, deleteRecurring, totalRecurring, monthlyIncome, savingsTarget, discretionary } = useBudget()
@@ -126,249 +170,188 @@ export default function Budget() {
 
   if (loading) return <div className="page-container"><SkeletonLoader count={5} height="h-28" /></div>
 
-  const categoryLabels = {
-    subscription: '📱 Subscriptions',
-    housing: '🏠 Housing',
-    car: '🚗 Car',
-    family: '👨‍👩‍👦 Family',
-    other: '📦 Other',
-  }
+  const pace = monthPace({ discretionary, spent: spentSoFar, today: new Date() })
+  const over = canSpend < 0
+  const openAdd = () => { setRecForm({ name: '', amount: '', day_of_month: '1', category: '' }); setAddRecModal(true) }
 
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-    >
+    <div className="page-container">
       <AppHeader
+        caption="Wealth"
         title="Budget"
         right={<Button variant="secondary" size="md" onClick={openEditBudget}>Edit</Button>}
       />
 
-      {/* Cash Flow — compact with expandable detail */}
-      <Card>
-        <button
-          type="button"
-          onClick={() => setCashFlowOpen(o => !o)}
-          aria-expanded={cashFlowOpen}
-          style={{ width: '100%', background: 'none', border: 'none', fontFamily: 'inherit', cursor: 'pointer', padding: 0, color: 'inherit', textAlign: 'left' }}
-        >
-          <div className="flex items-center justify-between" style={{ gap: 12 }}>
-            <div className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
-              <svg
-                width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
-                aria-hidden="true"
-                style={{ transition: 'transform 0.2s ease', transform: cashFlowOpen ? 'rotate(90deg)' : 'rotate(0deg)', opacity: 0.5, flexShrink: 0 }}
-              >
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-              <span className="label stat-label">You Can Spend</span>
-            </div>
-            <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.025em', color: canSpend >= 0 ? 'var(--success)' : 'var(--danger)', flexShrink: 0 }}>
-              {formatCurrency(canSpend)}
-            </span>
+      <div className="flex flex-col gap-5 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-6">
+        {/* Spent so far — the month's spending money, with pace */}
+        <ColorCard tone="paper" tilt={-0.6}>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="nb-kicker text-muted">Spent so far</p>
+            {pace.ready && <p className="text-[13px] font-semibold text-muted">day {pace.day} of {pace.daysInMonth}</p>}
           </div>
-          {!cashFlowOpen && (
-            <div className="flex justify-between" style={{ marginTop: 8, gap: 12 }}>
-              <span className="label" style={{ fontSize: 11 }}>of {formatCurrency(discretionary)} discretionary</span>
-              <span className="label" style={{ fontSize: 11 }}>{formatCurrency(spentSoFar)} spent</span>
+          <p className="nb-figure text-[52px] text-fg mt-1.5">
+            <Amount value={spentSoFar} />
+          </p>
+          <p className="text-[15px] font-semibold text-fg-2 mt-1">of {formatCurrency(discretionary)} to spend this month</p>
+          {discretionary > 0 && (
+            <MarkerBar value={spentSoFar / discretionary} pace={pace.ready ? pace.paceRatio : undefined} tone="orange" height={18} className="mt-4" />
+          )}
+          <p className={`nb-hand text-[22px] mt-2.5 ${over ? 'text-accent' : 'text-pen'}`}>
+            {discretionary > 0
+              ? over
+                ? `over by ${formatCurrency(-canSpend)}, ease off a little`
+                : `${formatCurrency(canSpend)} left${pace.ready ? ` · about ${money0(pace.perDay)} a day` : ''}`
+              : 'add your income to see what you can spend'}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setCashFlowOpen(o => !o)}
+            aria-expanded={cashFlowOpen}
+            className="mt-3 min-h-11 -mb-2 flex items-center gap-2 text-[14px] font-bold text-accent"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+              className="motion-safe:transition-transform" style={{ transform: cashFlowOpen ? 'rotate(90deg)' : 'none' }}>
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+            How it's worked out
+          </button>
+          {cashFlowOpen && (
+            <div className="mt-2 pt-1 border-t border-dashed border-pen-soft text-[15px]">
+              <FlowRow label="Monthly income" value={formatCurrency(monthlyIncome)} tone="text-sage" />
+              <FlowRow label="Bills & recurring" value={`−${formatCurrency(totalRecurring)}`} />
+              <FlowRow label="Savings" value={`−${formatCurrency(savingsTarget)}`} />
+              <FlowRow label="To spend this month" value={formatCurrency(discretionary)} bold />
+              <FlowRow label="Spent so far" value={`−${formatCurrency(spentSoFar)}`} tone="text-accent" />
             </div>
           )}
-        </button>
+        </ColorCard>
 
-        {cashFlowOpen && (
-          <div className="flex flex-col" style={{ gap: 10, marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--border)' }}>
-            <FlowRow label="Monthly Income" value={formatCurrency(monthlyIncome)} colorVar="var(--success)" />
-            <FlowRow label="Recurring Expenses" value={`-${formatCurrency(totalRecurring)}`} colorVar="var(--danger)" />
-            <FlowRow label="Savings Target" value={`-${formatCurrency(savingsTarget)}`} colorVar="var(--info)" />
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-              <FlowRow label="Discretionary Budget" value={formatCurrency(discretionary)} bold />
-            </div>
-            <FlowRow label="Spent So Far" value={`-${formatCurrency(spentSoFar)}`} colorVar="var(--warning)" />
-          </div>
-        )}
-      </Card>
-
-      {/* Savings goal — moved here from the old Goals page (§5). */}
-      <SavingsGoalCard />
-
-      {/* Budget Allocation by Category */}
-      <BudgetCategories discretionary={discretionary} expenses={expenses} />
-
-      {/* Recurring */}
-      <div className="flex items-center justify-between gap-3">
-        <SectionHeader title="Recurring expenses" className="min-w-0 flex-1" />
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[13px] text-muted whitespace-nowrap">{formatCurrency(totalRecurring)}/mo</span>
-          <Button variant="secondary" size="sm" onClick={() => { setRecForm({ name: '', amount: '', day_of_month: '1', category: '' }); setAddRecModal(true) }}>+ Add</Button>
-        </div>
+        {/* Savings goal — moved here from the old Goals page (§5). */}
+        <SavingsGoalCard />
       </div>
 
-      {recurring.length === 0 ? (
-        <div className="empty-state" style={{ padding: '48px 16px' }}>
-          <div className="empty-state-icon">📅</div>
-          <p className="empty-state-title">No recurring expenses</p>
-          <p className="empty-state-desc">Add rent, subscriptions, and bills to track your fixed costs</p>
-          <button onClick={() => setAddRecModal(true)} className="btn-primary" style={{ padding: '10px 20px', borderRadius: 20, minWidth: 'auto' }}>
-            Add recurring expense
-          </button>
-        </div>
-      ) : (
-        Object.entries(grouped).map(([cat, items]) => {
-          const isOpen = expandedCats[cat] ?? false
-          const catTotal = items.reduce((s, r) => s + Number(r.amount), 0)
-          const toggleCat = () => setExpandedCats(prev => ({ ...prev, [cat]: !prev[cat] }))
+      <BudgetCategories discretionary={discretionary} expenses={expenses} pace={pace} />
 
-          return (
-            <div key={cat}>
-              {/* Collapsible header */}
-              <button
-                onClick={toggleCat}
-                className="w-full flex items-center justify-between"
-                style={{ padding: '10px 4px', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit' }}
-              >
-                <div className="flex items-center gap-2">
-                  <svg
-                    width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
-                    style={{ transition: 'transform 0.2s ease', transform: isOpen ? 'rotate(90deg)' : 'rotate(0deg)', color: 'var(--muted-foreground)' }}
-                  >
-                    <path d="M9 18l6-6-6-6" />
-                  </svg>
-                  <span className="stat-label" style={{ margin: 0 }}>{categoryLabels[cat] || cat}</span>
-                  <span className="text-[11px] text-muted-foreground">({items.length})</span>
+      {/* Recurring */}
+      <section className="flex flex-col">
+        <SectionHeader title="Bills & recurring" action={{ label: '+ Add', onClick: openAdd }} />
+        <p className="text-[13.5px] text-muted mt-1.5">{formatCurrency(totalRecurring)} a month, taken out before your spending money</p>
+
+        {recurring.length === 0 ? (
+          <div className="py-6 text-center">
+            <p className="nb-hand text-[26px]">no bills yet</p>
+            <p className="text-[14.5px] text-muted mt-1 mb-4 max-w-[34ch] mx-auto">Add rent, subscriptions and bills so they come off before your spending money.</p>
+            <Button size="md" onClick={openAdd}>Add a bill</Button>
+          </div>
+        ) : (
+          <Group className="mt-1">
+            {Object.entries(grouped).map(([cat, items]) => {
+              const isOpen = expandedCats[cat] ?? false
+              const catTotal = items.reduce((s, r) => s + Number(r.amount), 0)
+              const toggleCat = () => setExpandedCats(prev => ({ ...prev, [cat]: !prev[cat] }))
+              const label = (RECURRING_CATS.find(([k]) => k === cat) || [cat, cat])[1]
+              return (
+                <div key={cat}>
+                  <button type="button" onClick={toggleCat} aria-expanded={isOpen} className="w-full min-h-[52px] flex items-center justify-between gap-3 py-2.5 text-left">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                        className="text-pen shrink-0 motion-safe:transition-transform" style={{ transform: isOpen ? 'rotate(90deg)' : 'none' }}>
+                        <path d="M9 18l6-6-6-6" />
+                      </svg>
+                      <span className="text-[16px] font-semibold text-fg truncate">{label}</span>
+                      <span className="text-[13.5px] text-muted">{items.length}</span>
+                    </span>
+                    <span className="text-[16px] font-bold text-fg tabular-nums shrink-0">{formatCurrency(catTotal)}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="ml-6 mb-2 border-l-2 border-dashed border-pen-soft pl-3">
+                      {items.map(r => (
+                        <button key={r.id} type="button" onClick={() => openEditRecurring(r)} className="w-full min-h-[48px] flex items-center justify-between gap-3 py-2 text-left">
+                          <span className="min-w-0">
+                            <span className="nb-hand text-[22px] block truncate">{r.name}</span>
+                            <span className="text-[13px] text-muted">on the {r.day_of_month}{ordinal(r.day_of_month)}</span>
+                          </span>
+                          <span className="text-[15px] font-bold text-fg tabular-nums shrink-0">{formatCurrency(r.amount)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <span className="text-[13px] font-semibold text-foreground">{formatCurrency(catTotal)}</span>
-              </button>
+              )
+            })}
+          </Group>
+        )}
+      </section>
 
-              {/* Collapsible content */}
-              {isOpen && (
-                <div className="flex flex-col gap-2" style={{ marginBottom: 8 }}>
-                  {items.map(r => (
-                    <Card key={r.id} onClick={() => openEditRecurring(r)} className="flex items-center justify-between cursor-pointer" style={{ padding: '14px 16px' }}>
-                      <div>
-                        <p className="font-medium text-sm text-foreground">{r.name}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">Day {r.day_of_month}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <p className="font-semibold text-sm text-foreground">{formatCurrency(r.amount)}</p>
-                        <svg className="card-chevron w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                        </svg>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          )
-        })
-      )}
-
-      {/* Edit Budget Modal */}
-      <Modal open={editBudget} onClose={() => setEditBudget(false)} title="Edit Budget">
-        <form onSubmit={handleSaveBudget}>
-          <div className="form-group">
-            <label className="form-label">Monthly Income</label>
-            <input type="number" inputMode="decimal" step="0.01" value={incomeForm} onChange={e => setIncomeForm(e.target.value)} className="form-input" required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Savings Target</label>
-            <input type="number" inputMode="decimal" step="0.01" value={savingsForm} onChange={e => setSavingsForm(e.target.value)} className="form-input" required />
-          </div>
-          <button type="submit" className="btn-primary w-full" style={{ padding: '12px 24px' }}>Save</button>
+      {/* Edit budget */}
+      <BottomSheet open={editBudget} onClose={() => setEditBudget(false)} title="Your month">
+        <form onSubmit={handleSaveBudget} className="flex flex-col gap-5">
+          <Field label="Monthly income" id="bud-income">
+            <input id="bud-income" type="number" inputMode="decimal" step="0.01" value={incomeForm} onChange={e => setIncomeForm(e.target.value)} className={LINE_INPUT} required />
+          </Field>
+          <Field label="Put aside for savings" id="bud-savings">
+            <input id="bud-savings" type="number" inputMode="decimal" step="0.01" value={savingsForm} onChange={e => setSavingsForm(e.target.value)} className={LINE_INPUT} required />
+          </Field>
+          <Button type="submit" full>Save</Button>
         </form>
-      </Modal>
+      </BottomSheet>
 
-      {/* Add Recurring Modal */}
-      <Modal open={addRecModal} onClose={() => setAddRecModal(false)} title="Add Recurring Expense">
-        <form onSubmit={handleAddRecurring}>
-          <div className="form-group">
-            <label className="form-label">Name</label>
-            <input placeholder="e.g. Netflix" value={recForm.name} onChange={e => setRecForm(f => ({ ...f, name: e.target.value }))} className="form-input" required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Amount ($/month)</label>
-            <input placeholder="0.00" type="number" inputMode="decimal" step="0.01" value={recForm.amount} onChange={e => setRecForm(f => ({ ...f, amount: e.target.value }))} className="form-input" required />
-          </div>
-          <div className="form-group">
-            <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <div>
-                <label className="form-label">Day of Month</label>
-                <input type="number" inputMode="numeric" min="1" max="31" value={recForm.day_of_month} onChange={e => setRecForm(f => ({ ...f, day_of_month: e.target.value }))} className="form-input" />
-              </div>
-              <div>
-                <label className="form-label">Category</label>
-                <select value={recForm.category} onChange={e => setRecForm(f => ({ ...f, category: e.target.value }))} className="form-input">
-                  <option value="">None</option>
-                  <option value="subscription">📱 Subscription</option>
-                  <option value="housing">🏠 Housing</option>
-                  <option value="car">🚗 Car</option>
-                  <option value="family">👨‍👩‍👦 Family</option>
-                  <option value="other">📦 Other</option>
-                </select>
-              </div>
-            </div>
-          </div>
-          <button type="submit" className="btn-primary w-full" style={{ padding: '12px 24px' }}>Add</button>
+      {/* Add recurring */}
+      <BottomSheet open={addRecModal} onClose={() => setAddRecModal(false)} title="Add a bill">
+        <form onSubmit={handleAddRecurring} className="flex flex-col gap-5">
+          <RecurringFields form={recForm} setForm={setRecForm} idPrefix="add" />
+          <Button type="submit" full>Add</Button>
         </form>
-      </Modal>
+      </BottomSheet>
 
-      {/* Edit Recurring Modal */}
-      <Modal open={editRecModal} onClose={() => { setEditRecModal(false); setEditingItem(null) }} title="Edit Recurring Expense">
-        <form onSubmit={handleEditRecurring}>
-          <div className="form-group">
-            <label className="form-label">Name</label>
-            <input value={recForm.name} onChange={e => setRecForm(f => ({ ...f, name: e.target.value }))} className="form-input" required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Amount ($/month)</label>
-            <input type="number" inputMode="decimal" step="0.01" value={recForm.amount} onChange={e => setRecForm(f => ({ ...f, amount: e.target.value }))} className="form-input" required />
-          </div>
-          <div className="form-group">
-            <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <div>
-                <label className="form-label">Day of Month</label>
-                <input type="number" inputMode="numeric" min="1" max="31" value={recForm.day_of_month} onChange={e => setRecForm(f => ({ ...f, day_of_month: e.target.value }))} className="form-input" />
-              </div>
-              <div>
-                <label className="form-label">Category</label>
-                <select value={recForm.category} onChange={e => setRecForm(f => ({ ...f, category: e.target.value }))} className="form-input">
-                  <option value="">None</option>
-                  <option value="subscription">📱 Subscription</option>
-                  <option value="housing">🏠 Housing</option>
-                  <option value="car">🚗 Car</option>
-                  <option value="family">👨‍👩‍👦 Family</option>
-                  <option value="other">📦 Other</option>
-                </select>
-              </div>
-            </div>
-          </div>
+      {/* Edit recurring */}
+      <BottomSheet open={editRecModal} onClose={() => { setEditRecModal(false); setEditingItem(null) }} title="Edit bill">
+        <form onSubmit={handleEditRecurring} className="flex flex-col gap-5">
+          <RecurringFields form={recForm} setForm={setRecForm} idPrefix="edit" />
           <div className="flex gap-3">
-            <button type="button" onClick={handleDeleteFromEdit} className="btn-secondary flex-1" style={{ padding: '12px 24px', color: 'var(--destructive)', borderColor: 'var(--destructive)' }}>
-              Delete
-            </button>
-            <button type="submit" className="btn-primary flex-1" style={{ padding: '12px 24px' }}>
-              Save Changes
-            </button>
+            <Button type="button" variant="secondary" className="flex-1 !text-danger !border-danger" onClick={handleDeleteFromEdit}>Delete</Button>
+            <Button type="submit" className="flex-1">Save changes</Button>
           </div>
         </form>
-      </Modal>
+      </BottomSheet>
     </div>
   )
 }
 
-function FlowRow({ label, value, color, colorVar, bold, large }) {
-  const valueStyle = { fontSize: large ? 20 : bold ? 16 : 14 }
-  if (colorVar) valueStyle.color = colorVar
+function ordinal(n) {
+  const v = Number(n) % 100
+  if (v >= 11 && v <= 13) return 'th'
+  return { 1: 'st', 2: 'nd', 3: 'rd' }[Number(n) % 10] || 'th'
+}
+
+function RecurringFields({ form, setForm, idPrefix }) {
+  const id = k => `${idPrefix}-rec-${k}`
   return (
-    <div className="flex justify-between items-center" style={{ minHeight: 32 }}>
-      <span className={bold ? 'font-semibold' : ''} style={{ fontSize: bold ? 15 : 14, opacity: bold ? 1 : 0.72 }}>{label}</span>
-      <span className={`font-medium ${bold ? 'font-bold' : ''} ${color || ''}`} style={valueStyle}>{value}</span>
-    </div>
+    <>
+      <Field label="Name" id={id('name')}>
+        <input id={id('name')} placeholder="e.g. Netflix" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={LINE_INPUT} required />
+      </Field>
+      <Field label="Amount a month" id={id('amount')}>
+        <input id={id('amount')} placeholder="0.00" type="number" inputMode="decimal" step="0.01" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className={LINE_INPUT} required />
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Day of month" id={id('day')}>
+          <input id={id('day')} type="number" inputMode="numeric" min="1" max="31" value={form.day_of_month} onChange={e => setForm(f => ({ ...f, day_of_month: e.target.value }))} className={LINE_INPUT} />
+        </Field>
+        <Field label="Kind" id={id('cat')}>
+          <select id={id('cat')} value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className={LINE_INPUT}>
+            <option value="">None</option>
+            {RECURRING_CATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </Field>
+      </div>
+    </>
   )
 }
 
-/* ─── Budget Categories Allocation ─── */
-function BudgetCategories({ discretionary, expenses }) {
+/* ─── Spending money by category ─── */
+function BudgetCategories({ discretionary, expenses, pace }) {
   const [drillCategory, setDrillCategory] = useState(null)
 
   // Current-month, non-reimbursable expenses — shared filter with useExpenses
@@ -411,13 +394,10 @@ function BudgetCategories({ discretionary, expenses }) {
   )
 
   return (
-    <section>
-      <header className="flex items-baseline justify-between" style={{ marginBottom: 18 }}>
-        <h2 className="section-title">Budget Allocation</h2>
-        <span className="text-muted-foreground" style={{ fontSize: 13 }}>of {formatCurrency(discretionary)}</span>
-      </header>
+    <section className="flex flex-col">
+      <SectionHeader title="By category" meta={`of ${formatCurrency(discretionary)}`} />
 
-      <div className="flex flex-col" style={{ gap: 12 }}>
+      <Group>
         {BUDGET_ALLOCATIONS.map(({ category, label, emoji, percent }) => {
           const allocated = discretionary * (percent / 100)
           const spent = spentByCategory[category] || 0
@@ -429,78 +409,50 @@ function BudgetCategories({ discretionary, expenses }) {
               key={category}
               type="button"
               onClick={() => setDrillCategory({ category, label, emoji })}
-              aria-label={`View ${label} expenses for this month`}
-              className="text-left w-full bg-card rounded-card p-4"
+              aria-label={`${label}: ${formatCurrency(spent)} of ${formatCurrency(allocated)}${isOver ? `, over by ${formatCurrency(-remaining)}` : ''}. View this month's ${label} expenses.`}
+              className="w-full text-left py-3.5"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-lg leading-none shrink-0" aria-hidden="true">{emoji}</span>
-                  <span className="text-[15px] font-semibold text-fg leading-tight">{label}</span>
-                  {isOver
-                    ? <TagPill>Over {formatCurrency(-remaining)}</TagPill>
-                    : <TagPill tone="neutral">{percent}%</TagPill>}
-                </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="flex items-baseline gap-2 min-w-0">
+                  <span className="text-[16px] font-semibold text-fg truncate">{label}</span>
+                  <span className="text-[13px] text-muted shrink-0">{percent}%</span>
+                </span>
                 <span className="text-[15px] shrink-0 tabular-nums whitespace-nowrap">
-                  <span className={`font-bold ${isOver ? 'text-danger' : 'text-fg'}`}>{formatCurrency(spent)}</span>
-                  <span className="text-muted"> / {formatCurrency(allocated)}</span>
+                  <span className={`font-bold ${isOver ? 'text-accent' : 'text-fg'}`}>{money0(spent)}</span>
+                  <span className="text-muted"> of {money0(allocated)}</span>
                 </span>
               </div>
-
-              <ProgressBar
-                value={spent}
-                max={allocated || 1}
-                tone={isOver ? 'danger' : 'accent'}
-                className="mt-2.5"
-              />
-
-              <p className="text-xs text-muted mt-2">
-                {isOver ? 'over budget' : `${formatCurrency(remaining)} left`}
+              <MarkerBar value={allocated > 0 ? spent / allocated : 0} pace={pace?.ready ? pace.paceRatio : undefined} className="mt-2.5" />
+              <p className={isOver ? 'nb-hand text-[20px] text-accent mt-1.5' : 'text-[13px] text-muted mt-1.5'}>
+                {isOver ? `over by ${formatCurrency(-remaining)}` : `${formatCurrency(remaining)} left`}
               </p>
             </button>
           )
         })}
-      </div>
+      </Group>
 
-      {/* Category Drill-down Modal */}
-      <Modal
-        open={drillCategory !== null}
-        onClose={() => setDrillCategory(null)}
-        title={drillCategory ? `${drillCategory.emoji} ${drillCategory.label}` : ''}
-      >
-        <div style={{ textAlign: 'center', marginBottom: 20 }}>
-          <p className="stat-label">Total this month</p>
-          <p className="stat-value" style={{ marginTop: 4 }}>{formatCurrency(drillTotal)}</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {drillItems.length} {drillItems.length === 1 ? 'expense' : 'expenses'}
-          </p>
+      <BottomSheet open={drillCategory !== null} onClose={() => setDrillCategory(null)} title={drillCategory ? drillCategory.label : ''}>
+        <div className="text-center mb-4">
+          <p className="nb-kicker text-muted">This month</p>
+          <p className="nb-figure text-[44px] text-fg mt-1"><Amount value={drillTotal} /></p>
+          <p className="text-[13.5px] text-muted mt-1">{drillItems.length} {drillItems.length === 1 ? 'expense' : 'expenses'}</p>
         </div>
-
         {drillItems.length === 0 ? (
-          <div className="text-center py-6">
-            <p className="text-muted-foreground text-sm">No expenses in this category yet this month</p>
-          </div>
+          <p className="nb-hand text-[22px] text-muted text-center py-4">nothing here yet this month</p>
         ) : (
-          <div className="flex flex-col gap-2">
+          <Group>
             {drillItems.map(e => (
-              <div
-                key={e.id}
-                className="flex items-center justify-between rounded-lg bg-card-2"
-                style={{ padding: '12px 14px' }}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground truncate">
-                    {e.note || drillCategory.label}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{formatDate(e.date)}</p>
-                </div>
-                <p className="text-sm font-semibold text-foreground flex-shrink-0 ml-3">
-                  {formatCurrency(e.amount)}
-                </p>
+              <div key={e.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[15.5px] font-semibold text-fg truncate">{e.note || drillCategory.label}</span>
+                  <span className="block text-[13px] text-muted mt-0.5">{formatDate(e.date)}</span>
+                </span>
+                <span className="text-[15.5px] font-bold text-fg tabular-nums shrink-0">{formatCurrency(e.amount)}</span>
               </div>
             ))}
-          </div>
+          </Group>
         )}
-      </Modal>
+      </BottomSheet>
     </section>
   )
 }

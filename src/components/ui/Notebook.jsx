@@ -60,3 +60,45 @@ export function DrawnLine({ points = [], pace = true, color = 'currentColor', wi
     </svg>
   )
 }
+
+// A highlighter stroke for amounts against a limit: a dashed pen outline
+// for the whole, the marker fill for what is used, and an optional pen
+// tick at `pace` (0..1). Over the limit, the fill turns orange and stops
+// at the end. tone: mustard | orange | sage.
+const MARKER = {
+  mustard: 'rgb(226 180 69 / 0.62)',
+  orange: 'rgb(217 98 43 / 0.75)',
+  sage: 'rgb(93 132 86 / 0.55)',
+  gold: 'rgb(226 180 69 / 0.95)', // mustard that holds up on the black card
+}
+export function MarkerBar({ value = 0, pace, tone = 'mustard', height = 14, className = '' }) {
+  const over = value > 1
+  const pct = Math.max(0, Math.min(1, value)) * 100
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative rounded-[4px] border-[1.4px] border-dashed border-pen-soft ${className}`}
+      style={{ height }}
+    >
+      <i
+        className="wi-fill-x absolute inset-y-0 left-0 rounded-[3px_6px_4px_2px]"
+        style={{ width: `${pct}%`, background: MARKER[over ? 'orange' : tone], transform: 'skewX(-6deg)' }}
+      />
+      {pace != null && (
+        <i className="absolute -top-1 -bottom-1 w-[2px] rounded-[1px] bg-pen" style={{ left: `${Math.max(0, Math.min(1, pace)) * 100}%` }} />
+      )}
+    </div>
+  )
+}
+
+// A highlighter swipe behind a word or two ("Alert to sort").
+// On the dark page the pen is light, so the swipe is fainter there
+// (--nb-highlight) or it reads as a strike-through.
+export function Highlight({ tone = 'mustard', children }) {
+  const c = tone === 'mustard' ? 'var(--nb-highlight)' : MARKER[tone] || tone
+  return (
+    <span style={{ background: `linear-gradient(transparent 52%, ${c} 52%, ${c} 92%, transparent 92%)`, padding: '0 2px' }}>
+      {children}
+    </span>
+  )
+}

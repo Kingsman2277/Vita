@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
-import { BottomSheet, Button, Card, ProgressBar, ProgressRing, SectionHeader, TagPill } from './ui'
+import { BottomSheet, Button, ColorCard, MarkerBar } from './ui'
 import { useGoals } from '../hooks/useGoals'
 import { formatCurrency } from '../lib/helpers'
 
@@ -13,7 +13,7 @@ import { formatCurrency } from '../lib/helpers'
 function Field({ label, children }) {
   return (
     <label className="block mb-3">
-      <span className="block text-xs font-medium text-muted mb-1.5">{label}</span>
+      <span className="wi-label block mb-1">{label}</span>
       {children}
     </label>
   )
@@ -78,38 +78,34 @@ export default function SavingsGoalCard() {
 
   return (
     <>
-      <Card>
-        <SectionHeader
-          title="Savings goal"
-          action={{ label: target > 0 ? 'Edit' : 'Set up', onClick: openSheet }}
-        />
+      {/* The savings goal on the black card (redesign D × C). */}
+      <ColorCard tone="black" tilt={0.9} tapeX="70%" tapeTilt={4}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="nb-kicker">Savings goal</p>
+          <button type="button" onClick={openSheet} className="min-h-11 -my-3 px-1 text-[14px] font-bold underline underline-offset-2">
+            {target > 0 ? 'Edit' : 'Set up'}
+          </button>
+        </div>
 
         {target <= 0 ? (
-          <p className="text-[13px] text-muted mt-2">
-            No savings goal yet — set a target and a timeline to track it here.
+          <p className="nb-hand text-[22px] mt-2" style={{ color: 'inherit' }}>
+            no savings goal yet. set a target and a timeline to watch it grow.
           </p>
         ) : (
-        <div className="flex items-center gap-4 mt-3">
-          <ProgressRing value={pct / 100} label={`${Math.round(pct)}%`} sub="saved" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[28px] font-bold tracking-[-0.02em] text-fg tabular-nums leading-tight">
-              {formatCurrency(saved)}
-            </p>
-            <p className="text-[13px] text-muted mt-0.5">saved of {formatCurrency(target)}</p>
-            <ProgressBar value={saved} max={target} className="mt-2.5" />
-          </div>
-        </div>
-        )}
-
-        {target > 0 && (perMonth != null || monthsLeft > 0) && (
-          <div className="flex flex-wrap gap-2 mt-3">
-            {perMonth != null && <TagPill>{formatCurrency(perMonth)}/mo needed</TagPill>}
-            {monthsLeft > 0 && (
-              <TagPill tone="neutral">{monthsLeft} month{monthsLeft === 1 ? '' : 's'} left</TagPill>
+          <>
+            <p className="nb-figure text-[44px] mt-1.5">{formatCurrency(saved).replace(/\.00$/, '')}</p>
+            <p className="text-[14px] font-semibold opacity-85 mt-1">saved of {formatCurrency(target).replace(/\.00$/, '')} · {Math.round(pct)}%</p>
+            <MarkerBar value={saved / target} tone="gold" height={14} className="mt-3 !border-white/40" />
+            {(perMonth != null || monthsLeft > 0) && (
+              <p className="nb-hand text-[20px] mt-2.5" style={{ color: 'var(--nb-mustard)' }}>
+                {perMonth != null && `${formatCurrency(perMonth)} a month`}
+                {perMonth != null && monthsLeft > 0 && ' · '}
+                {monthsLeft > 0 && `${monthsLeft} month${monthsLeft === 1 ? '' : 's'} to go`}
+              </p>
             )}
-          </div>
+          </>
         )}
-      </Card>
+      </ColorCard>
 
       <BottomSheet open={open} onClose={() => setOpen(false)} title="Savings goal">
         <Field label="Target amount">
@@ -117,7 +113,7 @@ export default function SavingsGoalCard() {
             type="number" inputMode="decimal" step="0.01"
             value={form.savings_target}
             onChange={e => setForm(f => ({ ...f, savings_target: e.target.value }))}
-            className="form-input" placeholder="10000"
+            className="w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none" placeholder="10000"
           />
         </Field>
         <Field label="Timeline (months)">
@@ -125,7 +121,7 @@ export default function SavingsGoalCard() {
             type="number" inputMode="numeric" step="1"
             value={form.timeline_months}
             onChange={e => setForm(f => ({ ...f, timeline_months: e.target.value }))}
-            className="form-input" placeholder="12"
+            className="w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none" placeholder="12"
           />
         </Field>
         <Field label="Saved so far">
@@ -133,7 +129,7 @@ export default function SavingsGoalCard() {
             type="number" inputMode="decimal" step="0.01"
             value={form.saved_so_far}
             onChange={e => setForm(f => ({ ...f, saved_so_far: e.target.value }))}
-            className="form-input" placeholder="0"
+            className="w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none" placeholder="0"
           />
         </Field>
         <Button full disabled={saving} onClick={save}>
