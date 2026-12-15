@@ -36,9 +36,17 @@ function mainText(body: string) {
   return cut > 0 ? body.slice(0, cut) : body;
 }
 
+// Interac money requests and "funds expire soon" reminders move no money.
+const NOT_MONEY = /(has requested \$|sent you a request|requested money|expire soon|funds expire|claim your \$[\d,.]+ from|\b(cancelled|declined)\b)/i;
+// "X sent you $Y. Claim your deposit!" is money waiting, not yet received.
+const PENDING = /(claim your deposit|waiting to be deposited)/i;
+// "The $30 you sent to X has been deposited" is money that left.
+const SENT_OUT = /(you sent to|your money transfer to|money you sent)/i;
+
 function parse(subject: string, rawBody: string) {
   const body = mainText(rawBody);
   const text = `${subject}\n${body}`.replace(/\u00a0/g, " ");
+  if (NOT_MONEY.test(subject) || (!subject && NOT_MONEY.test(text))) return null;
   const amt = text.match(/\$\s?([\d,]+\.\d{2})/);
   const amount = amt ? Number(amt[1].replace(/,/g, "")) : null;
 
@@ -48,6 +56,7 @@ function parse(subject: string, rawBody: string) {
   if (/(purchase|withdrawal|debit|was charged|payment of|you sent|transfer sent|pre-authorized)/.test(lower)) {
     direction = direction === "in" && /sent you|deposited/.test(lower) ? "in" : "out";
   }
+  if (SENT_OUT.test(text)) direction = "out";
 
   let merchant: string | null = null;
   const m =
@@ -63,8 +72,11 @@ function parse(subject: string, rawBody: string) {
   if (/\b(balance (is|was|has|fell|dropped)|below|above|threshold|available credit)\b/.test(lower) &&
       !/(purchase|deposit|withdrawal|sent you|you sent)/.test(lower)) direction = null;
 
+  // Nothing about money moving (e.g. a Wi-Fi or marketing email from the bank).
+  if (amount === null && direction === null) return null;
+
   const kind = /credit card|visa|mastercard/i.test(text) ? "credit_card" : "chequing";
-  return { amount, direction, merchant, kind };
+  return { amount, direction, merchant, kind, pending: PENDING.test(text) };
 }
 
 Deno.serve(async (req) => {
@@ -109,6 +121,7 @@ Deno.serve(async (req) => {
     const subject = String(msg.subject || "").slice(0, 300);
     const body = String(msg.body || "").slice(0, 8000);
     const p = parse(subject, body);
+    if (!p) { skipped++; continue; }
     const when = Date.parse(String(msg.date || ""));
     rows.push({
       user_id: userId,
@@ -120,7 +133,7 @@ Deno.serve(async (req) => {
       source: "cibc_email",
       source_ref: `gmail:${id}`,
       subject: scrub(subject),
-      needs_review: p.amount === null || p.direction === null,
+      needs_review: p.amount === null || p.direction === null || p.pending,
     });
   }
 
