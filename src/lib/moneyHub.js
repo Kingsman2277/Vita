@@ -93,6 +93,10 @@ export function buildFlags({ transactions, owed, recurring, now = new Date() }) 
   if (review.length) {
     flags.push({ tone: 'attention', key: 'review', text: `${review.length} bank alert${review.length > 1 ? 's' : ''} I couldn't read. Tap to sort.` })
   }
+  const guesses = transactions.filter(t => t.auto_sorted === 'guess' && !t.needs_review)
+  if (guesses.length) {
+    flags.push({ tone: 'neutral', key: 'guesses', text: `${guesses.length} sorted by best guess. Tap one to check it; Vita learns from it.` })
+  }
   const dayAgo = now.getTime() - 24 * 3600 * 1000
   const big = transactions.filter(
     t => t.direction === 'out' && !t.needs_review && Number(t.amount) >= 200 && new Date(t.occurred_at).getTime() >= dayAgo,
@@ -111,6 +115,46 @@ export function buildFlags({ transactions, owed, recurring, now = new Date() }) 
     flags.push({ tone: 'neutral', key: `bill-${bill.id}`, text: `${bill.name} ($${Number(bill.amount).toFixed(2)}) comes out in ${days} day${days > 1 ? 's' : ''}.` })
   }
   return flags
+}
+
+// ---------------------------------------------------------------------------
+// Categories. Spending uses the Budget tab's categories plus the bill ones
+// from recurring expenses; money moving between your own accounts and money
+// coming in have their own. The database sorts each new row (money_rules) and
+// learns from every edit saved here.
+
+export const MONEY_CATEGORIES_OUT = [
+  { value: 'groceries', label: 'Groceries' },
+  { value: 'eating_out', label: 'Eating Out' },
+  { value: 'transport', label: 'Transport & Parking' },
+  { value: 'shopping', label: 'Shopping & Ent' },
+  { value: 'subscription', label: 'Subscriptions' },
+  { value: 'car', label: 'Car' },
+  { value: 'housing', label: 'Housing' },
+  { value: 'family', label: 'Family' },
+  { value: 'pet', label: 'Pet' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'card_payment', label: 'Card payment' },
+  { value: 'other', label: 'Other' },
+]
+
+export const MONEY_CATEGORIES_IN = [
+  { value: 'pay', label: 'Pay' },
+  { value: 'transfer_in', label: 'Transfer in' },
+  { value: 'refund', label: 'Refund' },
+  { value: 'other', label: 'Other' },
+]
+
+export function categoryLabel(value) {
+  if (!value) return null
+  return [...MONEY_CATEGORIES_OUT, ...MONEY_CATEGORIES_IN].find(c => c.value === value)?.label || value
+}
+
+// Business names already in use, for the business field's suggestions.
+export function knownBusinesses(transactions, owed) {
+  const names = new Set()
+  for (const r of [...transactions, ...owed]) if (r.business) names.add(r.business)
+  return [...names].sort()
 }
 
 // ---------------------------------------------------------------------------

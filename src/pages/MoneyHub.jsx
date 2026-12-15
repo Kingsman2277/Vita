@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AppHeader, BottomSheet, Button, ColorCard, Group, Highlight, SectionHeader, SegmentedControl, Sticky } from '../components/ui'
 import SkeletonLoader from '../components/SkeletonLoader'
 import { useMoneyHub } from '../hooks/useMoneyHub'
 import { formatCurrency } from '../lib/helpers'
 import {
-  accountOf, billsLeft, buildFlags, cardOwing, gmailScript, monthFlows, nextBill,
-  owedTotals, runningBalance, safeToSpend,
+  accountOf, billsLeft, buildFlags, cardOwing, categoryLabel, gmailScript, knownBusinesses,
+  MONEY_CATEGORIES_IN, MONEY_CATEGORIES_OUT, monthFlows, nextBill, owedTotals, runningBalance, safeToSpend,
 } from '../lib/moneyHub'
 
 // Wealth · Hub (redesign D × C). What is safe to spend on a taped-in
@@ -123,9 +123,109 @@ function OwedNote({ info, onAdd, onOpen }) {
   )
 }
 
+// ---------------------------------------------------------------------------
+// Swipe on a feed row, like the Sort card. Right = "looks right" (confirms
+// Vita's category and business, and teaches it). Left = a tray of quick
+// actions. A short tap still opens the full edit sheet.
+
+const CONFIRM_AT = 80 // px right that confirms
+const TRAY = 216 // px the action tray takes on the right
+const OPEN_AT = 60 // px left that opens the tray
+
+function SwipeRow({ open, onOpen, onClose, canConfirm, onConfirm, actions, children }) {
+  const [dx, setDx] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const start = useRef(null)
+  const moved = useRef(false)
+  const base = open ? -TRAY : 0
+
+  useEffect(() => { if (!open && !dragging) setDx(0) }, [open, dragging])
+
+  const down = e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    start.current = { x: e.clientX, y: e.clientY, locked: null }
+    moved.current = false
+  }
+  const move = e => {
+    const st = start.current
+    if (!st) return
+    const mx = e.clientX - st.x
+    const my = e.clientY - st.y
+    // Decide once whether this is a sideways swipe or a page scroll.
+    if (!st.locked) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return
+      st.locked = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'
+      if (st.locked === 'x') { setDragging(true); e.currentTarget.setPointerCapture?.(e.pointerId) }
+    }
+    if (st.locked !== 'x') return
+    moved.current = true
+    let next = base + mx
+    if (!canConfirm && next > 0) next = next / 4 // nothing to confirm: resist
+    setDx(Math.max(-TRAY - 40, Math.min(140, next)))
+  }
+  const up = () => {
+    const st = start.current
+    start.current = null
+    if (!st || st.locked !== 'x') return
+    setDragging(false)
+    if (canConfirm && dx > CONFIRM_AT) { setDx(0); onClose(); onConfirm(); return }
+    if (dx < -OPEN_AT) { setDx(-TRAY); onOpen(); return }
+    setDx(0); onClose()
+  }
+  // Swallow the click that ends a drag, so a swipe doesn't open the sheet.
+  const click = e => {
+    if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; return }
+    if (open) { e.preventDefault(); e.stopPropagation(); onClose() }
+  }
+
+  const x = dragging ? dx : base
+  const confirmPull = Math.max(0, Math.min(1, x / CONFIRM_AT))
+
+  return (
+    <div className="relative overflow-hidden">
+      {/* Behind the row, left side: the confirm stamp */}
+      {canConfirm && (
+        <div aria-hidden="true" className="absolute inset-y-0 left-0 flex items-center pl-4 pr-8"
+          style={{ background: 'var(--nb-sage)', color: 'var(--nb-on-sage)', width: Math.max(0, x) + 'px', opacity: Math.min(1, confirmPull + 0.2) }}>
+          <span className="nb-hand text-[22px] font-semibold whitespace-nowrap">✓ looks right</span>
+        </div>
+      )}
+      {/* Behind the row, right side: quick actions */}
+      <div className="absolute inset-y-0 right-0 flex" style={{ width: TRAY }} aria-hidden={!open}>
+        {actions.map(a => (
+          <button
+            key={a.key}
+            type="button"
+            tabIndex={open ? 0 : -1}
+            onClick={a.onClick}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 text-[13px] font-bold"
+            style={{ background: `var(--nb-${a.tone})`, color: `var(--nb-on-${a.tone})` }}
+          >
+            <span className="text-[18px] leading-none" aria-hidden="true">{a.icon}</span>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <div
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onClickCapture={click}
+        className="relative bg-bg select-none"
+        style={{ transform: `translateX(${x}px)`, transition: dragging ? 'none' : 'transform 180ms ease-out', touchAction: 'pan-y' }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 function FeedRow({ t, onClick }) {
   const review = t.needs_review
+  const guess = !review && t.auto_sorted === 'guess'
   const isIn = t.direction === 'in'
+  const cat = categoryLabel(t.category)
   return (
     <button type="button" onClick={onClick} className="w-full flex items-center gap-3 py-3 text-left min-h-[56px]">
       <span aria-hidden="true" className={`w-8 shrink-0 text-center nb-hand text-[26px] leading-none ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-pen'}`}>
@@ -136,12 +236,15 @@ function FeedRow({ t, onClick }) {
           {review ? <Highlight>Alert to sort</Highlight> : t.merchant || (isIn ? 'Money in' : 'Spending')}
         </span>
         <span className="block mt-0.5 text-[13.5px] text-muted truncate">
-          {t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
+          {cat ? `${cat} · ` : ''}{t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
           {review && t.subject ? ` · ${t.subject}` : ''}
         </span>
       </span>
-      <span className={`shrink-0 text-[16px] font-bold tabular-nums ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-fg'}`}>
-        {review ? 'Sort →' : `${isIn ? '+' : '−'}${formatCurrency(t.amount)}`}
+      <span className="shrink-0 flex flex-col items-end">
+        <span className={`text-[16px] font-bold tabular-nums ${review ? 'text-accent' : isIn ? 'text-sage' : 'text-fg'}`}>
+          {review ? 'Sort →' : `${isIn ? '+' : '−'}${formatCurrency(t.amount)}`}
+        </span>
+        {guess && <span className="nb-hand text-[16px] leading-none text-accent">check?</span>}
       </span>
     </button>
   )
@@ -152,6 +255,7 @@ export default function MoneyHub() {
   const { accounts, transactions, owed, recurring, connected, loading, lastEvent } = hub
   const [, tick] = useState(0)
   const [sheet, setSheet] = useState(null) // {type, item}
+  const [swipeOpen, setSwipeOpen] = useState(null) // id of the row showing its quick actions
   const [pulse, setPulse] = useState(false)
 
   // Re-render every 30 s so "updated x min ago" stays honest.
@@ -186,6 +290,16 @@ export default function MoneyHub() {
   }
 
   const close = () => setSheet(null)
+
+  // Quick actions from a swipe. Each one confirms the row, so Vita learns it.
+  const quickSave = async (t, updates, msg) => {
+    try {
+      await hub.updateTransaction(t.id, { ...updates, auto_sorted: null })
+      toast.success(msg)
+    } catch (err) { toast.error(err?.message || 'Could not save') }
+  }
+  const confirmTx = t => quickSave(t, {}, `${t.merchant || 'Entry'}: ${categoryLabel(t.category) || 'sorted'} ✓`)
+  const businesses = knownBusinesses(transactions, owed)
   const cardItem = card || { kind: 'credit_card', name: 'CIBC Credit Card' }
 
   const live = (
@@ -245,7 +359,7 @@ export default function MoneyHub() {
                 <li key={f.key}>
                   <button
                     type="button"
-                    onClick={() => f.key === 'review' && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
+                    onClick={() => (f.key === 'review' || f.key === 'guesses') && document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth' })}
                     className="w-full flex items-start gap-2.5 text-left py-1"
                   >
                     <span aria-hidden="true" className={`nb-hand text-[24px] leading-none mt-0.5 ${f.tone === 'attention' ? 'text-accent' : 'text-pen'}`}>
@@ -272,13 +386,32 @@ export default function MoneyHub() {
 
       <section id="feed" className="flex flex-col">
         <SectionHeader title="Money in & out" action={{ label: 'Add', onClick: () => setSheet({ type: 'tx', item: null }) }} />
+        {feed.length > 0 && (
+          <p className="nb-hand text-[18px] text-muted -mt-1 mb-1">swipe → looks right · ← quick changes</p>
+        )}
         {feed.length === 0 ? (
           <p className="nb-hand text-[21px] text-muted py-3">
             {connected ? 'waiting for your first CIBC alert…' : 'connect your CIBC alerts below and each purchase shows up here within minutes'}
           </p>
         ) : (
           <Group>
-            {feed.map(t => <FeedRow key={t.id} t={t} onClick={() => setSheet({ type: 'tx', item: t })} />)}
+            {feed.map(t => (
+              <SwipeRow
+                key={t.id}
+                open={swipeOpen === t.id}
+                onOpen={() => setSwipeOpen(t.id)}
+                onClose={() => setSwipeOpen(o => (o === t.id ? null : o))}
+                canConfirm={!t.needs_review && t.auto_sorted === 'guess'}
+                onConfirm={() => confirmTx(t)}
+                actions={[
+                  { key: 'cat', icon: '🏷️', label: 'Category', tone: 'black', onClick: () => { setSwipeOpen(null); setSheet({ type: 'pick-cat', item: t }) } },
+                  { key: 'biz', icon: '💼', label: 'Business', tone: 'mustard', onClick: () => { setSwipeOpen(null); setSheet({ type: 'pick-biz', item: t }) } },
+                  { key: 'del', icon: '🗑️', label: 'Delete', tone: 'orange', onClick: () => { setSwipeOpen(null); setSheet({ type: 'delete', item: t }) } },
+                ]}
+              >
+                <FeedRow t={t} onClick={() => setSheet({ type: 'tx', item: t })} />
+              </SwipeRow>
+            ))}
           </Group>
         )}
       </section>
@@ -297,7 +430,39 @@ export default function MoneyHub() {
 
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
       <OwedSheet open={sheet?.type === 'owed'} item={sheet?.item} onClose={close} hub={hub} />
-      <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} />
+      <TxSheet open={sheet?.type === 'tx'} item={sheet?.item} onClose={close} hub={hub} accounts={accounts} businesses={businesses} />
+      <QuickPick
+        open={sheet?.type === 'pick-cat'}
+        title={sheet?.item ? `Category · ${sheet.item.merchant || 'entry'}` : ''}
+        options={(sheet?.item?.direction === 'in' ? MONEY_CATEGORIES_IN : MONEY_CATEGORIES_OUT).map(c => ({ value: c.value, label: c.label }))}
+        current={sheet?.item?.category}
+        onPick={v => { const t = sheet.item; close(); quickSave(t, { category: v }, `${t.merchant || 'Entry'} → ${categoryLabel(v)}`) }}
+        onClose={close}
+      />
+      <QuickPick
+        open={sheet?.type === 'pick-biz'}
+        title={sheet?.item ? `Business · ${sheet.item.merchant || 'entry'}` : ''}
+        options={[{ value: '', label: PERSONAL }, ...businesses.map(b => ({ value: b, label: b }))]}
+        current={sheet?.item?.business || ''}
+        onPick={v => { const t = sheet.item; close(); quickSave(t, { business: v || null }, `${t.merchant || 'Entry'} → ${v || PERSONAL}`) }}
+        onClose={close}
+        footer="Another business? Tap the entry and type it in."
+      />
+      <BottomSheet open={sheet?.type === 'delete'} onClose={close} title="Delete this entry?">
+        {sheet?.item && (
+          <div className="flex flex-col gap-3">
+            <p className="text-[15px] text-fg-2">
+              {sheet.item.merchant || 'Entry'} · {sheet.item.direction === 'in' ? '+' : '−'}{formatCurrency(sheet.item.amount)} · {shortDate(sheet.item.occurred_at)}
+            </p>
+            <Button full onClick={async () => {
+              const t = sheet.item
+              close()
+              try { await hub.deleteTransaction(t.id); toast.success('Deleted') } catch (err) { toast.error(err?.message || 'Could not delete') }
+            }}>Delete</Button>
+            <Button variant="ghost" full onClick={close}>Keep it</Button>
+          </div>
+        )}
+      </BottomSheet>
       <ConnectSheet open={sheet?.type === 'connect'} onClose={close} hub={hub} />
       <BottomSheet open={sheet?.type === 'safe'} onClose={close} title="Safe to spend">
         <div className="flex flex-col gap-2 text-[15px]">
@@ -388,13 +553,13 @@ function OwedSheet({ open, item, onClose, hub }) {
   )
 }
 
-function TxSheet({ open, item, onClose, hub, accounts }) {
-  const blank = { amount: '', direction: 'out', merchant: '', business: '', account_id: accounts.find(a => a.kind === 'chequing')?.id || '' }
+function TxSheet({ open, item, onClose, hub, accounts, businesses }) {
+  const blank = { amount: '', direction: 'out', merchant: '', category: '', business: '', account_id: accounts.find(a => a.kind === 'chequing')?.id || '' }
   const [f, setF] = useState(blank)
   useEffect(() => {
     if (!open) return
     setF(item
-      ? { amount: item.amount ? String(item.amount) : '', direction: item.direction, merchant: item.merchant || '', business: item.business || '', account_id: item.account_id || '' }
+      ? { amount: item.amount ? String(item.amount) : '', direction: item.direction, merchant: item.merchant || '', category: item.category || '', business: item.business || '', account_id: item.account_id || '' }
       : blank)
   }, [open, item]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }))
@@ -404,11 +569,14 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
       amount: Number(f.amount),
       direction: f.direction,
       merchant: f.merchant || null,
+      // Left blank on a new entry, Vita picks the category itself.
+      category: f.category || null,
       business: f.business && f.business !== PERSONAL ? f.business : null,
       account_id: f.account_id || null,
     }
     try {
-      if (item) await hub.updateTransaction(item.id, { ...row, needs_review: false })
+      // Saving confirms the category and business; Vita learns them for this merchant.
+      if (item) await hub.updateTransaction(item.id, { ...row, category: row.category || 'other', needs_review: false, auto_sorted: null })
       else await hub.addTransaction({ ...row, occurred_at: new Date().toISOString() })
       toast.success('Saved')
       onClose()
@@ -418,12 +586,15 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
     try { await hub.deleteTransaction(item.id); onClose() } catch (err) { toast.error(err?.message || 'Could not delete') }
   }
   return (
-    <BottomSheet open={open} onClose={onClose} title={item?.needs_review ? 'Sort this alert' : item ? 'Edit' : 'Add money in or out'}>
+    <BottomSheet open={open} onClose={onClose} title={item?.needs_review ? 'Sort this alert' : item?.auto_sorted === 'guess' ? 'Check this one' : item ? 'Edit' : 'Add money in or out'}>
       <form onSubmit={save} className="flex flex-col gap-3">
         {item?.subject && <p className="text-sm text-muted">Alert: {item.subject}</p>}
+        {item?.auto_sorted === 'guess' && !item?.needs_review && (
+          <p className="text-sm text-muted">Vita guessed the category{item.business ? ' and business' : ''}. Fix anything that's wrong and save; next time it sorts this place the same way.</p>
+        )}
         <div className="flex bg-seg-track rounded-[12px] p-1">
           {['out', 'in'].map(d => (
-            <button key={d} type="button" onClick={() => setF(s => ({ ...s, direction: d }))}
+            <button key={d} type="button" onClick={() => setF(s => ({ ...s, direction: d, category: s.direction === d ? s.category : '' }))}
               className={`flex-1 h-10 rounded-[9px] text-sm font-semibold ${f.direction === d ? 'bg-white-btn text-bg' : 'text-fg-2'}`}>
               {d === 'out' ? 'Money out' : 'Money in'}
             </button>
@@ -435,8 +606,15 @@ function TxSheet({ open, item, onClose, hub, accounts }) {
           <option value="">No account</option>
           {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <input className={inputClass} value={f.business} onChange={set('business')} placeholder="Business (leave blank if personal)" />
-        <Button type="submit" full>Save</Button>
+        <select className={inputClass} value={f.category} onChange={set('category')} aria-label="Category">
+          <option value="">{item ? 'Category' : 'Category (Vita picks if blank)'}</option>
+          {(f.direction === 'in' ? MONEY_CATEGORIES_IN : MONEY_CATEGORIES_OUT).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+        <input className={inputClass} value={f.business} onChange={set('business')} list="vita-businesses" placeholder="Business (leave blank if personal)" />
+        <datalist id="vita-businesses">
+          {businesses.map(b => <option key={b} value={b} />)}
+        </datalist>
+        <Button type="submit" full>{item?.auto_sorted === 'guess' ? 'Looks right · Save' : 'Save'}</Button>
         {item && <Button variant="ghost" full onClick={remove}>Delete</Button>}
       </form>
     </BottomSheet>
@@ -511,6 +689,31 @@ function ConnectSheet({ open, onClose, hub }) {
           )}
         </>
       )}
+    </BottomSheet>
+  )
+}
+
+// One-tap chooser used by the swipe actions.
+function QuickPick({ open, title, options, current, onPick, onClose, footer }) {
+  return (
+    <BottomSheet open={open} onClose={onClose} title={title}>
+      <div className="flex flex-wrap gap-2">
+        {options.map(o => {
+          const on = (current ?? '') === o.value
+          return (
+            <button
+              key={o.value || 'none'}
+              type="button"
+              onClick={() => onPick(o.value)}
+              className={`min-h-[44px] px-4 rounded-full text-[15px] font-semibold border-[1.5px] ${on ? 'bg-white-btn text-bg border-transparent' : 'bg-card-2 text-fg border-divider'}`}
+              aria-pressed={on}
+            >
+              {o.label}
+            </button>
+          )
+        })}
+      </div>
+      {footer && <p className="text-xs text-muted mt-3">{footer}</p>}
     </BottomSheet>
   )
 }
