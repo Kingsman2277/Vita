@@ -17,7 +17,7 @@ function Arc({ progress }) {
     <svg width={CIRCLE} height={CIRCLE} className="absolute inset-0 -rotate-90" aria-hidden="true">
       <circle
         cx={CIRCLE / 2} cy={CIRCLE / 2} r={r}
-        fill="none" stroke="#FFFFFF" strokeWidth={STROKE} strokeLinecap="round"
+        fill="none" stroke="var(--wi-sage-fill)" strokeWidth={STROKE} strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - Math.min(1, Math.max(0, progress || 0)))}
       />
@@ -53,7 +53,7 @@ export default function WeekRow({ days = [], onSelect, className = '' }) {
             <span
               className={`relative grid place-items-center rounded-full text-base font-bold ${
                 done ? 'bg-white-btn text-bg' : 'bg-card text-muted'
-              } ${state === 'missed' || state === 'rest' ? 'ring-[1.5px] ring-[#3A3A3F]' : ''}`}
+              } ${state === 'missed' || state === 'rest' ? 'ring-[1.5px] ring-line' : ''}`}
               style={{ width: CIRCLE, height: CIRCLE }}
             >
               {state === 'today' && <Arc progress={progress} />}

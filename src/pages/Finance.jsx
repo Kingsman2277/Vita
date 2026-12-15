@@ -433,7 +433,7 @@ export default function Finance() {
                     top: 2,
                     left: form.is_recurring ? 20 : 2,
                     transition: 'left 0.2s ease',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                    boxShadow: '0 1px 3px rgb(0 0 0 / 0.15)',
                   }}
                 />
               </div>
@@ -488,7 +488,7 @@ export default function Finance() {
             >
               <input type="checkbox" role="switch" aria-checked={editForm.is_recurring} checked={editForm.is_recurring} onChange={e => setEditForm(f => ({ ...f, is_recurring: e.target.checked }))} className="sr-only" />
               <div aria-hidden="true" style={{ width: 40, height: 22, borderRadius: 11, background: editForm.is_recurring ? 'var(--primary)' : 'var(--muted)', position: 'relative', transition: 'background 0.2s ease', flexShrink: 0 }}>
-                <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--background)', position: 'absolute', top: 2, left: editForm.is_recurring ? 20 : 2, transition: 'left 0.2s ease', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+                <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--background)', position: 'absolute', top: 2, left: editForm.is_recurring ? 20 : 2, transition: 'left 0.2s ease', boxShadow: '0 1px 3px rgb(0 0 0 / 0.15)' }} />
               </div>
               <div>
                 <p className="text-sm font-medium" style={{ color: editForm.is_recurring ? 'var(--secondary-foreground)' : 'var(--foreground)' }}>Work reimbursable</p>

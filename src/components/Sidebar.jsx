@@ -45,10 +45,10 @@ export default function Sidebar({ onQuickAdd }) {
         <button
           type="button"
           onClick={onQuickAdd}
-          className="w-full h-11 rounded-[12px] bg-white-btn text-bg font-semibold text-sm flex items-center justify-center gap-2 transition-opacity duration-150 active:opacity-80"
+          className="w-full h-11 rounded-full bg-accent-fill text-[#24211d] font-semibold text-[15px] flex items-center justify-center gap-2 active:opacity-85"
         >
           <PlusIcon className="w-[18px] h-[18px]" />
-          Quick add
+          Log something
         </button>
       </div>
 
@@ -70,7 +70,7 @@ export default function Sidebar({ onQuickAdd }) {
         <div className="flex items-center gap-[10px] px-5 py-4">
           <div
             className="w-7 h-7 shrink-0 rounded-full grid place-items-center text-[11px] font-semibold text-white uppercase"
-            style={{ background: 'radial-gradient(circle at 30% 25%, #FF8A55, #B8380F)' }}
+            style={{ background: 'var(--wi-orange-fill)' }}
             aria-hidden="true"
           >
             {username.charAt(0)}

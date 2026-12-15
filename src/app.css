@@ -1,80 +1,144 @@
 @import "tailwindcss";
 
-/* The app is dark-only: <html class="dark"> is hard-coded in index.html and
-   never toggled. The old :root light palette was dead weight and has been
-   removed — every token below lives on .dark. */
+/* ─── WARM INSTRUMENT (redesign B + C, docs/redesign) ───
+   Light by default, warm dark at night: the theme follows the system.
+   Two token systems still coexist while screens are rebuilt: the older
+   shadcn-style names (--card, --primary, --muted-foreground…) and the
+   design "D" Tailwind colours (bg-card, text-fg, text-muted…). Both are
+   pointed at the same palette here, so every screen takes the new look.
+   Contrast (WCAG): fg 13.5:1, muted 5.3:1 on the page ground; muted-2 is
+   for decoration and disabled states only, never for text people read. */
 
+:root {
+  color-scheme: light;
 
-.dark {
-  /* ─── Vita Design V1: Cool teal palette ─── */
-  --card: #141820;
-  --ring: #2BB5C4;
-  --input: #1A1F2A;
-  --muted: #1A1F2A;
-  --accent: #1A1F2A;
-  --border: rgba(255, 255, 255, 0.06);
-  --radius: 20px;
-  --radius-sm: 12px;
-  --radius-pill: 10px;
-  --chart-1: #2BB5C4;
-  --chart-2: #34D399;
-  --chart-3: #60A5FA;
-  --chart-4: #C084FC;
-  --chart-5: #F97316;
-  --popover: #141820;
-  --primary: #2BB5C4;
-  --sidebar: #0C0F14;
-  --secondary: #1A1F2A;
-  --background: #0C0F14;
-  --foreground: #F0F2F5;
-  --destructive: #F87171;
-  --sidebar-ring: #2BB5C4;
-  --sidebar-accent: #141820;
-  --sidebar-border: rgba(255, 255, 255, 0.06);
-  --card-foreground: #F0F2F5;
-  --sidebar-primary: #2BB5C4;
-  --muted-foreground: #8E8E93;
-  --accent-foreground: #F0F2F5;
-  --popover-foreground: #F0F2F5;
-  --primary-foreground: #0C0F14;
-  --sidebar-foreground: #F0F2F5;
-  --secondary-foreground: #F0F2F5;
-  --destructive-foreground: #ffffff;
-  --sidebar-accent-foreground: #F0F2F5;
-  --sidebar-primary-foreground: #0C0F14;
+  /* ground, surfaces, ink */
+  --wi-bg: #efebe4;        /* the page */
+  --wi-panel: #fbf8f2;     /* the one raised panel, sheets */
+  --wi-inset: #e6e0d5;     /* inputs, chips, tracks */
+  --wi-track: #e4ddd2;     /* segmented-control track */
+  --wi-line: #d6cec1;
+  --wi-divider: #ddd6ca;
+  --wi-ink: #24211d;
+  --wi-ink-2: #48423a;
+  --wi-muted: #665f55;
+  --wi-muted-2: #8a8276;
 
-  /* Semantic colors */
-  --success: #34D399;
-  --success-soft: rgba(52, 211, 153, 0.12);
-  --danger: #F87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --warning: #FBBF24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --info: #60A5FA;
-  --info-soft: rgba(96, 165, 250, 0.12);
+  /* meaning: orange = action and money going out, sage = health and
+     things on track, mustard = savings and "close to the limit" */
+  --wi-orange: #c4541f;    /* text and strokes */
+  --wi-orange-fill: #d9622b; /* the + button, gauges, bars */
+  --wi-orange-soft: rgb(217 98 43 / 0.14);
+  --wi-sage: #4f7349;
+  --wi-sage-fill: #6a8f63;
+  --wi-sage-soft: rgb(106 143 99 / 0.16);
+  --wi-mustard: #876710;
+  --wi-mustard-fill: #d6a93a;
+  --wi-mustard-soft: rgb(214 169 58 / 0.18);
+  --wi-red: #b3261e;
+  --wi-red-soft: rgb(179 38 30 / 0.12);
+  --wi-slate: #4e6a7c;
+  --wi-plum: #8a4f6c;
 
-  /* Goal-specific brand colors */
-  --goal-body: #F87171;
-  --goal-body-soft: rgba(248, 113, 113, 0.12);
-  --goal-financial: #34D399;
-  --goal-financial-soft: rgba(52, 211, 153, 0.12);
-  --goal-card-bg: #141820;
+  --wi-shadow: 0 1px 2px rgb(60 45 25 / 0.05), 0 14px 32px -20px rgb(60 45 25 / 0.35);
+  --wi-frost: rgb(251 248 242 / 0.9);
+}
 
-  /* Chart category colors */
-  --cat-groceries: #34D399;
-  --cat-eating-out: #F97316;
-  --cat-transport: #60A5FA;
-  --cat-shopping: #C084FC;
-  --cat-pet: #FB923C;
-  --cat-savings: #94A3B8;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --wi-bg: #191612;
+    --wi-panel: #24201b;
+    --wi-inset: #2f2a23;
+    --wi-track: #100e0b;
+    --wi-line: #3d362d;
+    --wi-divider: #332d26;
+    --wi-ink: #f1ece3;
+    --wi-ink-2: #d8d0c3;
+    --wi-muted: #aca293;
+    --wi-muted-2: #7f766a;
+    --wi-orange: #ef7f49;
+    --wi-orange-fill: #e8733d;
+    --wi-orange-soft: rgb(239 127 73 / 0.18);
+    --wi-sage: #93b88a;
+    --wi-sage-fill: #7fa577;
+    --wi-sage-soft: rgb(147 184 138 / 0.16);
+    --wi-mustard: #e0b94a;
+    --wi-mustard-fill: #d9ad3c;
+    --wi-mustard-soft: rgb(224 185 74 / 0.16);
+    --wi-red: #f08a7e;
+    --wi-red-soft: rgb(240 138 126 / 0.16);
+    --wi-slate: #9bb6c8;
+    --wi-plum: #d39ab6;
+    --wi-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 32px -20px rgb(0 0 0 / 0.7);
+    --wi-frost: rgb(36 32 27 / 0.9);
+  }
+}
+
+:root {
+  /* older shadcn-style names, still read by unconverted screens */
+  --background: var(--wi-bg);
+  --foreground: var(--wi-ink);
+  --card: var(--wi-panel);
+  --card-foreground: var(--wi-ink);
+  --popover: var(--wi-panel);
+  --popover-foreground: var(--wi-ink);
+  --primary: var(--wi-orange-fill);
+  --primary-foreground: #fff;
+  --secondary: var(--wi-inset);
+  --secondary-foreground: var(--wi-ink-2);
+  --muted: var(--wi-inset);
+  --muted-foreground: var(--wi-muted);
+  --accent: var(--wi-inset);
+  --accent-foreground: var(--wi-ink);
+  --destructive: var(--wi-red);
+  --destructive-foreground: #fff;
+  --border: var(--wi-line);
+  --input: var(--wi-inset);
+  --ring: var(--wi-orange);
+  --radius: 22px;
+  --radius-sm: 14px;
+  --radius-pill: 999px;
+  --chart-1: var(--wi-orange-fill);
+  --chart-2: var(--wi-sage-fill);
+  --chart-3: var(--wi-mustard-fill);
+  --chart-4: var(--wi-slate);
+  --chart-5: var(--wi-plum);
+  --sidebar: var(--wi-bg);
+  --sidebar-foreground: var(--wi-ink);
+  --sidebar-primary: var(--wi-orange);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: var(--wi-inset);
+  --sidebar-accent-foreground: var(--wi-ink);
+  --sidebar-border: var(--wi-line);
+  --sidebar-ring: var(--wi-orange);
+
+  --success: var(--wi-sage);
+  --success-soft: var(--wi-sage-soft);
+  --danger: var(--wi-red);
+  --danger-soft: var(--wi-red-soft);
+  --warning: var(--wi-mustard);
+  --warning-soft: var(--wi-mustard-soft);
+  --info: var(--wi-slate);
+  --info-soft: rgb(78 106 124 / 0.14);
+
+  --goal-body: var(--wi-sage-fill);
+  --goal-body-soft: var(--wi-sage-soft);
+  --goal-financial: var(--wi-mustard-fill);
+  --goal-financial-soft: var(--wi-mustard-soft);
+  --goal-card-bg: var(--wi-panel);
+
+  --cat-groceries: var(--wi-sage-fill);
+  --cat-eating-out: var(--wi-orange-fill);
+  --cat-transport: var(--wi-slate);
+  --cat-shopping: var(--wi-plum);
+  --cat-pet: #c48a3a;
+  --cat-savings: var(--wi-mustard-fill);
 }
 
 @theme inline {
-  --color-card: var(--card);
   --color-ring: var(--ring);
   --color-input: var(--input);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
   --color-border: var(--border);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -102,37 +166,48 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --font-sans: "Work Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* design "D" names, now on the warm palette. `muted` is the muted
+     *text* colour; surfaces are card / card-2. `white-btn` is the strong
+     filled control: ink on light, cream at night. */
+  --color-bg: var(--wi-bg);
+  --color-card: var(--wi-panel);
+  --color-card-2: var(--wi-inset);
+  --color-sheet: var(--wi-panel);
+  --color-keypad: var(--wi-inset);
+  --color-seg-track: var(--wi-track);
+  --color-line: var(--wi-line);
+  --color-divider: var(--wi-divider);
+  --color-fg: var(--wi-ink);
+  --color-fg-2: var(--wi-ink-2);
+  --color-muted: var(--wi-muted);
+  --color-muted-2: var(--wi-muted-2);
+  --color-accent: var(--wi-orange);
+  --color-accent-fill: var(--wi-orange-fill);
+  --color-accent-soft: var(--wi-orange-soft);
+  --color-sage: var(--wi-sage);
+  --color-sage-fill: var(--wi-sage-fill);
+  --color-sage-soft: var(--wi-sage-soft);
+  --color-mustard: var(--wi-mustard);
+  --color-mustard-fill: var(--wi-mustard-fill);
+  --color-mustard-soft: var(--wi-mustard-soft);
+  --color-danger: var(--wi-red);
+  --color-white-btn: var(--wi-ink);
+  --color-frost: var(--wi-frost);
 }
 
-/* ─── DESIGN "D" TOKENS (docs/redesign §4.1, §4.3) ─── */
-/* Declared after `@theme inline` so the three overlapping names — card,
-   accent and muted — resolve to the new system rather than the old teal
-   palette. `muted` flips meaning here: it was a dark *surface*, it is now
-   the muted *text* grey. Surfaces use card / card-2. */
 @theme {
-  --color-bg: #0B0B0C;
-  --color-card: #18181A;
-  --color-card-2: #212124;
-  --color-sheet: #141416;
-  --color-keypad: #1C1C1F;
-  --color-seg-track: #161618;
-  --color-line: #2A2A2E;
-  --color-divider: #232326;
-  --color-fg: #F5F5F7;
-  --color-fg-2: #C9C9CE;
-  --color-muted: #8E8E93;
-  --color-muted-2: #5E5E63;
-  --color-accent: #FF5A1F;
-  --color-accent-soft: rgb(255 90 31 / 0.16);
-  --color-danger: #FF3B30;
-  --color-white-btn: #FFFFFF;
+  /* One family, a strict scale (spec page 5). Weights above 700 would be
+     synthesised from the 700 cut, so they are capped there. */
+  --font-sans: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
+  --font-serif: "Source Serif 4", "Source Serif Pro", Georgia, serif;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
 
-  --font-sans: "Work Sans", ui-sans-serif, system-ui, sans-serif;
-
-  --radius-card: 18px;
-  --radius-sheet: 26px;
-  --radius-tile: 14px;
+  --radius-card: 24px;
+  --radius-sheet: 28px;
+  --radius-tile: 16px;
+  --shadow-panel: var(--wi-shadow);
 }
 
 /* ─── RESET ─── */
@@ -150,8 +225,10 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.6;
+    font-size: 16px;
+    line-height: 1.5;
+    font-optical-sizing: auto;
+    font-variant-numeric: lining-nums;
     background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
@@ -162,19 +239,19 @@
 
 /* ─── TYPOGRAPHY ─── */
 .page-title {
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
   line-height: 1.15;
   color: var(--foreground);
 }
 
 .stat-label {
   display: block;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.03em;
   color: var(--muted-foreground);
   line-height: 1.3;
   white-space: nowrap;
@@ -197,8 +274,9 @@
 
 .stat-value {
   font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: 1.1;
   color: var(--foreground);
 }
@@ -210,15 +288,17 @@
 }
 
 .text-hint {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--color-muted);
   margin-top: 6px;
 }
 
 /* ─── SAFE AREAS ─── */
 .safe-bottom {
-  /* Bottom nav is ~64px tall + safe-area-inset-bottom */
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  /* The floating tab bar is 64px tall and sits 10px above the safe area.
+     The extra 40px lets the last row of every screen scroll fully clear of
+     it, past the fade (review: "the tab bar covers the last item"). */
+  padding-bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 64px + 40px);
 }
 @media (min-width: 768px) {
   .safe-bottom {
@@ -438,11 +518,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px 24px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.03);
+  box-shadow: var(--wi-shadow);
   transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
-}
-.dark .glass-card {
-  box-shadow: none;
 }
 
 /* Flattened onto the design "D" card: no gradient, no border, 18px
@@ -452,8 +529,8 @@
   background: var(--color-card);
   border: none;
   border-radius: var(--radius-card);
-  padding: 16px;
-  box-shadow: none;
+  padding: 20px;
+  box-shadow: var(--wi-shadow);
 }
 .hero-card * { color: var(--foreground); }
 .hero-card .label { color: var(--muted-foreground); }
@@ -513,13 +590,12 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 22px 22px 20px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  box-shadow: var(--wi-shadow);
   transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
   cursor: pointer;
 }
 .action-card:hover {
-  border-color: rgba(43, 181, 196, 0.3);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.4), 0 0 20px rgba(43,181,196,0.06);
+  border-color: var(--wi-line);
   transform: translateY(-1px);
 }
 
@@ -535,9 +611,6 @@
   -webkit-appearance: none;
   cursor: pointer;
   color: inherit;
-}
-.hero-button {
-  active: scale(0.98);
 }
 .hero-button:active {
   transform: scale(0.985);
@@ -578,10 +651,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .btn-secondary:hover { background: var(--muted); border-color: var(--primary); }
-.dark .btn-secondary:hover { border-color: rgba(43, 181, 196, 0.3); }
 
 .btn-pill {
   display: inline-flex;
@@ -592,7 +664,7 @@
   font-weight: 500;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
@@ -618,7 +690,7 @@
   }
   input:focus, select:focus, textarea:focus {
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px rgb(255 90 31 / 0.18);
+    box-shadow: 0 0 0 3px var(--wi-orange-soft);
   }
 }
 
@@ -638,12 +710,12 @@
 }
 .form-label {
   display: block;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.03em;
   color: var(--muted-foreground);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .form-input {
   width: 100%;
@@ -712,7 +784,7 @@
   right: 0;
   bottom: 0;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgb(36 33 29 / 0.35);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
@@ -800,7 +872,7 @@
   font-weight: 600;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
   border: 1px solid var(--primary);
   background: transparent;
   color: var(--primary);
@@ -854,9 +926,9 @@
 }
 
 .day-picker-weekday {
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
   letter-spacing: 0.02em;
   line-height: 1;
 }
@@ -897,3 +969,57 @@
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ─── WARM INSTRUMENT: LABELS, PRESS, ARRIVAL (spec page 5) ─── */
+
+/* Labels: true small capitals, not tiny spaced-out letters. Screens built
+   for the old look mark labels with Tailwind's `uppercase` plus tracking
+   at 9–11px; this turns every one of them into small caps at a readable
+   size without touching each screen. Unlayered on purpose, so it outranks
+   the size and tracking utilities on the same element. */
+.uppercase {
+  text-transform: none;
+  font-variant-caps: all-small-caps;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+}
+
+/* Amounts line up in columns. */
+.tabular-nums, .num { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Press: everything tappable gives way a few percent under the finger. */
+@layer base {
+  button, a, [role="button"], summary {
+    transition-property: transform, background-color, color, opacity, box-shadow;
+    transition-duration: 120ms;
+    transition-timing-function: ease-out;
+  }
+  button:not(:disabled):active, a:active, [role="button"]:active, summary:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Arrival: sections settle in reading order. Applies to the direct
+   children of a page, once, on mount. */
+@keyframes wi-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.page-container > * {
+  animation: wi-settle 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.page-container > *:nth-child(2) { animation-delay: 50ms; }
+.page-container > *:nth-child(3) { animation-delay: 100ms; }
+.page-container > *:nth-child(4) { animation-delay: 150ms; }
+.page-container > *:nth-child(5) { animation-delay: 200ms; }
+.page-container > *:nth-child(n+6) { animation-delay: 240ms; }
+
+/* Gauges and bars fill from empty. Components add .wi-fill to an SVG arc
+   or a bar; the keyframes run from nothing to their own final value. */
+@keyframes wi-grow-x { from { transform: scaleX(0); } }
+.wi-fill-x { transform-origin: left center; animation: wi-grow-x 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both 120ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-container > *, .wi-fill-x { animation: none; }
+  button:not(:disabled):active, a:active, [role="button"]:active, summary:active { transform: none; }
+}

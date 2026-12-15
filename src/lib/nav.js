@@ -1,9 +1,10 @@
 // Information architecture for the design "D" redesign (docs/redesign §5).
 //
-// Five destinations: Home · Money · [+] · Body · Me. Money and Body are
+// Five destinations: Today · Wealth · [+] · Health · Me (labels from the
+// Warm Instrument redesign; paths unchanged so bookmarks keep working). Money and Body are
 // containers — each holds segments that map onto the old standalone pages,
 // so a tab appears only when the user has at least one feature inside it.
-import { BodyIcon, FinanceIcon, HomeIcon, MeIcon } from '../components/NavIcons'
+import { HealthIcon, MeIcon, TodayIcon, WealthIcon } from '../components/NavIcons'
 
 export const MONEY_SEGMENTS = [
   { value: 'hub',      label: 'Hub',      feature: 'finance' },
@@ -22,9 +23,9 @@ export const BODY_SEGMENTS = [
 // `features: null` means the tab is always on — the user must be able to
 // reach Home and their account however the admin has gated things.
 export const TABS = [
-  { to: '/home',  label: 'Home',  icon: HomeIcon,    features: null },
-  { to: '/money', label: 'Money', icon: FinanceIcon, features: ['finance', 'budget', 'summary'] },
-  { to: '/body',  label: 'Body',  icon: BodyIcon,    features: ['workout', 'food', 'goals'] },
+  { to: '/home',  label: 'Today',  icon: TodayIcon,  features: null },
+  { to: '/money', label: 'Wealth', icon: WealthIcon, features: ['finance', 'budget', 'summary'] },
+  { to: '/body',  label: 'Health', icon: HealthIcon, features: ['workout', 'food', 'goals'] },
   { to: '/me',    label: 'Me',    icon: MeIcon,      features: null },
 ]
 

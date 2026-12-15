@@ -3,25 +3,21 @@ import { PlusIcon } from '../NavIcons'
 import { useFeatures } from '../../hooks/useFeatures'
 import { isTabVisible, TABS } from '../../lib/nav'
 
-// Icons only, per the approved mockup — every item carries an aria-label
-// so the accessibility tree still names it. 52x52 clears the 44px minimum
-// target, and the active tab gets a white icon plus an 18x3 orange bar.
+// Warm Instrument tab bar (redesign B + C, spec page 5): a frosted pill
+// that floats above the safe area, icons with labels, and the orange +
+// raised in the middle. A fade sits behind it so page content dissolves
+// before it reaches the bar instead of showing through the labels; the
+// page's own bottom padding (.safe-bottom) lets the last row scroll clear.
 function Tab({ to, label, icon: Icon }) {
   return (
     <NavLink
       to={to}
-      aria-label={label}
-      className="relative w-[52px] h-[52px] grid place-items-center text-[#7A7A80] [&.active]:text-white"
+      className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-[3px] rounded-[22px] text-muted [&.active]:text-fg"
     >
       {({ isActive }) => (
         <>
-          <Icon className="w-[26px] h-[26px]" />
-          {isActive && (
-            <span
-              className="absolute bottom-0 w-[18px] h-[3px] rounded-sm bg-accent"
-              aria-hidden="true"
-            />
-          )}
+          <Icon className="w-[24px] h-[24px]" strokeWidth={isActive ? 1.9 : 1.5} />
+          <span className={`text-[13px] leading-none truncate max-w-full ${isActive ? 'font-semibold' : ''}`}>{label}</span>
         </>
       )}
     </NavLink>
@@ -37,25 +33,38 @@ export default function BottomNav({ onQuickAdd }) {
   const half = Math.ceil(tabs.length / 2)
 
   return (
-    <nav
-      className="md:hidden fixed inset-x-0 bottom-0 z-40 px-5 pt-3.5 bg-gradient-to-b from-transparent to-bg to-30%"
-      style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
-      aria-label="Main navigation"
-    >
-      <div className="flex items-center justify-between">
-        {tabs.slice(0, half).map(tab => <Tab key={tab.to} {...tab} />)}
-
-        <button
-          type="button"
-          onClick={onQuickAdd}
-          aria-label="Quick add"
-          className="w-[52px] h-[52px] shrink-0 rounded-[14px] bg-white-btn text-bg grid place-items-center transition-transform duration-150 active:scale-95"
+    <>
+      {/* The fade: content dissolves into the page colour before the bar. */}
+      <div
+        aria-hidden="true"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 pointer-events-none bg-gradient-to-b from-transparent to-bg to-55%"
+        style={{ height: 'calc(max(10px, env(safe-area-inset-bottom)) + 64px + 36px)' }}
+      />
+      <nav
+        className="md:hidden fixed inset-x-3 z-40"
+        style={{ bottom: 'max(10px, env(safe-area-inset-bottom))' }}
+        aria-label="Main navigation"
+      >
+        <div
+          className="mx-auto max-w-[30rem] h-16 px-1.5 flex items-center rounded-[32px] bg-frost border border-line/60 shadow-panel"
+          style={{ WebkitBackdropFilter: 'blur(14px) saturate(140%)', backdropFilter: 'blur(14px) saturate(140%)' }}
         >
-          <PlusIcon className="w-[26px] h-[26px]" />
-        </button>
+          {tabs.slice(0, half).map(tab => <Tab key={tab.to} {...tab} />)}
 
-        {tabs.slice(half).map(tab => <Tab key={tab.to} {...tab} />)}
-      </div>
-    </nav>
+          <button
+            type="button"
+            onClick={onQuickAdd}
+            aria-label="Log something: expense, food, weight or workout"
+            title="Log something"
+            className="shrink-0 mx-1 -mt-5 w-[60px] h-[60px] rounded-full bg-accent-fill text-[#24211d] grid place-items-center"
+            style={{ boxShadow: '0 10px 24px -8px rgb(196 84 31 / 0.55)' }}
+          >
+            <PlusIcon className="w-[28px] h-[28px]" />
+          </button>
+
+          {tabs.slice(half).map(tab => <Tab key={tab.to} {...tab} />)}
+        </div>
+      </nav>
+    </>
   )
 }

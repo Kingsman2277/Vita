@@ -26,7 +26,7 @@ function shortDate(ts) {
 }
 
 function Chip({ label, value, tone = 'neutral', onClick }) {
-  const tones = { neutral: 'text-fg', good: 'text-[#34D399]', warn: 'text-accent', bad: 'text-danger' }
+  const tones = { neutral: 'text-fg', good: 'text-sage', warn: 'text-accent', bad: 'text-danger' }
   return (
     <button type="button" onClick={onClick} className="shrink-0 bg-card rounded-tile px-3.5 py-2.5 text-left min-w-[118px]">
       <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{label}</span>
@@ -88,7 +88,7 @@ export default function MoneyHub() {
           <div className="flex items-center justify-between">
             <p className="text-[13px] text-muted">{chequing.name}</p>
             <span className="flex items-center gap-1.5 text-xs text-muted">
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-[#34D399]' : 'bg-muted-2'} ${pulse ? 'animate-ping' : ''}`} />
+              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-sage-fill' : 'bg-muted-2'} ${pulse ? 'animate-ping' : ''}`} />
               {connected ? `Live · updated ${updated || 'when the next alert lands'}` : 'Manual'}
             </span>
           </div>
@@ -96,7 +96,7 @@ export default function MoneyHub() {
             {formatCurrency(balance)}
           </p>
           <div className="flex gap-5 mt-3 text-sm">
-            <span className="text-muted">In this month <span className="font-bold text-[#34D399] tabular-nums">+{formatCurrency(flows.in)}</span></span>
+            <span className="text-muted">In this month <span className="font-bold text-sage tabular-nums">+{formatCurrency(flows.in)}</span></span>
             <span className="text-muted">Out <span className="font-bold text-fg tabular-nums">−{formatCurrency(flows.out)}</span></span>
           </div>
           <p className="text-[11px] text-muted-2 mt-2">Started at {formatCurrency(chequing.starting_balance)} on {shortDate(chequing.starting_at)}. Tap to reset.</p>

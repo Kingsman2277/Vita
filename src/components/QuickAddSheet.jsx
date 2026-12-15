@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AmountKeypad, BottomSheet, Button } from './ui'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { EXPENSE_CATEGORIES, formatCurrency, getToday } from '../lib/helpers'
+import { FoodIcon, ScaleIcon, WealthIcon, WorkoutIcon } from './NavIcons'
 
 const LAST_TYPE_KEY = 'vita:quickadd:last-type'
 
@@ -14,11 +15,21 @@ const LAST_TYPE_KEY = 'vita:quickadd:last-type'
 // and micronutrients, which belongs with that screen's rebuild in phase 5,
 // and the data model has no free-form workout entry at all (§6.4).
 const TYPES = [
-  { value: 'expense', label: 'Expense', emoji: '💸', feature: 'finance' },
-  { value: 'food',    label: 'Food',    emoji: '🍽️', feature: 'food' },
-  { value: 'weight',  label: 'Weight',  emoji: '⚖️', feature: 'goals' },
-  { value: 'workout', label: 'Workout', emoji: '💪', feature: 'workout' },
+  { value: 'expense', label: 'Expense', icon: WealthIcon,  feature: 'finance' },
+  { value: 'food',    label: 'Food',    icon: FoodIcon,    feature: 'food' },
+  { value: 'weight',  label: 'Weight',  icon: ScaleIcon,   feature: 'goals' },
+  { value: 'workout', label: 'Workout', icon: WorkoutIcon, feature: 'workout' },
 ]
+
+// The + opens on what the current screen is about; elsewhere it reopens on
+// whatever was logged last (review: "the + button doesn't say what it adds").
+function typeForPath(pathname) {
+  if (pathname.startsWith('/money')) return 'expense'
+  if (pathname.startsWith('/body/food')) return 'food'
+  if (pathname.startsWith('/body/progress')) return 'weight'
+  if (pathname.startsWith('/body')) return 'workout'
+  return null
+}
 
 function TypeTiles({ types, value, onChange }) {
   return (
@@ -31,11 +42,11 @@ function TypeTiles({ types, value, onChange }) {
             type="button"
             onClick={() => onChange(t.value)}
             aria-pressed={active}
-            className={`h-[66px] rounded-[14px] flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
+            className={`h-[70px] rounded-[16px] flex flex-col items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
               active ? 'bg-white-btn text-bg' : 'bg-card-2 text-fg-2'
             }`}
           >
-            <span className="text-lg" aria-hidden="true">{t.emoji}</span>
+            <t.icon className="w-6 h-6" />
             {t.label}
           </button>
         )
@@ -183,10 +194,10 @@ function WeightForm({ onDone }) {
   )
 }
 
-function Shortcut({ emoji, title, desc, cta, onGo }) {
+function Shortcut({ icon: Icon, title, desc, cta, onGo }) {
   return (
     <div className="text-center py-6">
-      <p className="text-3xl mb-3" aria-hidden="true">{emoji}</p>
+      <Icon className="w-9 h-9 mx-auto mb-3 text-muted" />
       <p className="text-[17px] font-semibold text-fg">{title}</p>
       <p className="text-sm text-muted mt-1.5 mb-6 mx-auto max-w-[32ch]">{desc}</p>
       <Button full onClick={onGo}>{cta}</Button>
@@ -197,6 +208,7 @@ function Shortcut({ emoji, title, desc, cta, onGo }) {
 export default function QuickAddSheet({ open, onClose }) {
   const { hasFeature } = useFeatures()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const types = TYPES.filter(t => hasFeature(t.feature))
   const [type, setType] = useState(null)
 
@@ -204,12 +216,14 @@ export default function QuickAddSheet({ open, onClose }) {
   useEffect(() => {
     if (!open || types.length === 0) return
     setType(current => {
+      const here = typeForPath(pathname)
+      if (here && types.some(t => t.value === here)) return here
       if (current && types.some(t => t.value === current)) return current
       let remembered = null
       try { remembered = localStorage.getItem(LAST_TYPE_KEY) } catch { /* private mode */ }
       return types.some(t => t.value === remembered) ? remembered : types[0].value
     })
-  }, [open, types])
+  }, [open, types, pathname])
 
   const pick = (value) => {
     setType(value)
@@ -221,21 +235,21 @@ export default function QuickAddSheet({ open, onClose }) {
   if (types.length === 0) return null
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Quick add">
+    <BottomSheet open={open} onClose={onClose} title="Log something">
       {types.length > 1 && <TypeTiles types={types} value={type} onChange={pick} />}
 
       {type === 'expense' && <ExpenseForm onDone={onClose} />}
       {type === 'weight' && <WeightForm onDone={onClose} />}
       {type === 'food' && (
         <Shortcut
-          emoji="🍽️" title="Log food"
+          icon={FoodIcon} title="Log food"
           desc="Photo, AI analyze and manual entry all live on the Food screen."
           cta="Open food log" onGo={() => goTo('/body/food')}
         />
       )}
       {type === 'workout' && (
         <Shortcut
-          emoji="💪" title="Today's session"
+          icon={WorkoutIcon} title="Today's session"
           desc="Workouts are logged by ticking off today's program checklist."
           cta="Open training" onGo={() => goTo('/body/training')}
         />

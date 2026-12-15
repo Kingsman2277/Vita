@@ -59,12 +59,30 @@ export function BodyIcon({ className }) {
   return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.25" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v6m0-6c-1.6 0-3 .6-3.9 1.6L5.25 13.5M12 9c1.6 0 3 .6 3.9 1.6l2.85 2.9M9.75 15l-1.5 5.25M14.25 15l1.5 5.25" /></svg>)
 }
 
-export function MeIcon({ className }) {
-  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a7.5 7.5 0 0115 0" /></svg>)
+export function MeIcon({ className, strokeWidth = 1.5 }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a7.5 7.5 0 0115 0" /></svg>)
 }
 
 export function PlusIcon({ className }) {
   return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" /></svg>)
+}
+
+// Warm Instrument tab icons (redesign B + C): a sunrise for Today, a card
+// for Wealth, a heart for Health. Same 24px grid and 1.5 stroke as the set.
+export function TodayIcon({ className, strokeWidth = 1.5 }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5.5 17.5a6.5 6.5 0 0113 0M12 5.5V7.5M5.2 8.7l1.4 1.4M18.8 8.7l-1.4 1.4M3 17.5h18" /></svg>)
+}
+
+export function WealthIcon({ className, strokeWidth = 1.5 }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3" /><path strokeLinecap="round" d="M3 10h18" /></svg>)
+}
+
+export function HealthIcon({ className, strokeWidth = 1.5 }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 20s-7.5-4.6-7.5-10.1A4.15 4.15 0 0112 7.6a4.15 4.15 0 017.5 2.3C19.5 15.4 12 20 12 20z" /></svg>)
+}
+
+export function ScaleIcon({ className }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><path strokeLinecap="round" strokeLinejoin="round" d="M8.5 10a4 4 0 017 0M12 10l1.2-1.6" /></svg>)
 }
 
 // The nav item list now lives in src/lib/nav.js — it describes tabs and
