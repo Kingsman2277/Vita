@@ -59,8 +59,9 @@ export function BodyIcon({ className }) {
   return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.25" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v6m0-6c-1.6 0-3 .6-3.9 1.6L5.25 13.5M12 9c1.6 0 3 .6 3.9 1.6l2.85 2.9M9.75 15l-1.5 5.25M14.25 15l1.5 5.25" /></svg>)
 }
 
-export function MeIcon({ className, strokeWidth = 1.5 }) {
-  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a7.5 7.5 0 0115 0" /></svg>)
+// Vision: a target, the rings you aim through.
+export function VisionIcon({ className, strokeWidth = 1.5 }) {
+  return (<svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={strokeWidth} stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8.25" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></svg>)
 }
 
 export function PlusIcon({ className }) {

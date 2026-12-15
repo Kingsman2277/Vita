@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGoals } from '../hooks/useGoals'
 import { useWeightLogs } from '../hooks/useWeightLogs'
-import { parseDateLocal } from '../lib/bodyAnalysis'
+import { paceNote } from '../lib/bodyAnalysis'
 import { filterByMonth } from '../lib/dateFilters'
 import { ColorCard } from './ui'
 
@@ -93,7 +93,7 @@ export default function BodyGoalProgressCard({ anchorMonth } = {}) {
       </span>
 
       <span className="block nb-hand text-[22px] text-inherit mt-2">
-        {paceWords(pace, targetWeight)}
+        {paceWords(pace, targetWeight, targetDate)}
       </span>
 
       {showStale && (
@@ -105,19 +105,10 @@ export default function BodyGoalProgressCard({ anchorMonth } = {}) {
   )
 }
 
-/** The pace in words, from computePace's status and projected date. */
-function paceWords(pace, targetWeight) {
+/** The pace in words: the same note Health → Progress and Vision show. */
+function paceWords(pace, targetWeight, targetDate) {
   if (!targetWeight) return 'set a target to track pace'
-  if (!pace) return ''
-  if (pace.reached) return `you've reached ${targetWeight}, nice work`
-  const d = pace.projectedDate ? parseDateLocal(pace.projectedDate) : null
-  const when = d
-    ? d.toLocaleDateString('en-US', Math.abs(d - new Date()) > 300 * 86400000 ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })
-    : null
-  if (pace.status === 'green' && when) return `on this pace: ${targetWeight} by about ${when}`
-  if (pace.status === 'yellow' && when) return `a little behind: about ${when}`
-  if (pace.status === 'red') return when ? `off pace: about ${when}, after the goal date` : 'off pace: the trend is moving away from it'
-  return 'a few more weigh-ins and a date shows up'
+  return paceNote(pace, targetWeight, targetDate)?.text || ''
 }
 
 function Sparkline({ points, targetWeight }) {

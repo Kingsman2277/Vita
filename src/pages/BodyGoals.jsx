@@ -9,7 +9,7 @@ import { useBodyMetrics } from '../hooks/useBodyMetrics'
 import { useExpenses } from '../hooks/useExpenses'
 import { useFoodLogs } from '../hooks/useFoodLogs'
 import { formatCurrency, formatDate, getToday } from '../lib/helpers'
-import { RATE_WINDOW_DAYS, mondayOf, parseDateLocal, toLocalISODate } from '../lib/bodyAnalysis'
+import { RATE_WINDOW_DAYS, dayLabel, mondayOf, paceNote, parseDateLocal, toLocalISODate } from '../lib/bodyAnalysis'
 
 // Health → Progress (redesign D × C): weight today in print, the trend in
 // pen, the pace note in sage handwriting, then weigh-ins, week by week and
@@ -570,36 +570,6 @@ function daysApart(a, b) {
   return Math.round((db - da) / 86400000)
 }
 
-/** "Feb 8", with the year when it's far off. */
-function dayLabel(iso) {
-  const d = parseDateLocal(iso)
-  if (!d) return ''
-  const far = Math.abs(d - new Date()) > 300 * 86400000
-  return d.toLocaleDateString('en-US', far ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' })
-}
-
-/**
- * The handwritten pace note under the chart, from computePace's own
- * status and projected date. Sage = on track, mustard = a little behind,
- * orange = off pace; the words say it too.
- */
-function paceNote(pace, targetWeight, targetDate) {
-  if (!targetWeight || !pace) return null
-  if (pace.reached) {
-    return { text: `you've reached ${targetWeight}, nice work`, cls: 'text-sage' }
-  }
-  const when = pace.projectedDate ? dayLabel(pace.projectedDate) : null
-  const goalDay = targetDate ? dayLabel(targetDate) : null
-  if (pace.status === 'green' && when) return { text: `on this pace: ${targetWeight} by about ${when}`, cls: 'text-sage' }
-  if (pace.status === 'yellow' && when) {
-    return { text: `a little behind: ${targetWeight} by about ${when}${goalDay ? `, goal ${goalDay}` : ''}`, cls: 'text-mustard' }
-  }
-  if (pace.status === 'red') {
-    if (when) return { text: `off pace: ${targetWeight} by about ${when}${goalDay ? `, after your ${goalDay} goal` : ''}`, cls: 'text-accent' }
-    return { text: `off pace: the trend is moving away from ${targetWeight}`, cls: 'text-accent' }
-  }
-  return { text: 'a few more weigh-ins and a date shows up here', cls: 'text-pen-2' }
-}
 
 /**
  * How a measurement moved over about a month: the latest value against the

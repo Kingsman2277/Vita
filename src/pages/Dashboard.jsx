@@ -13,6 +13,8 @@ import { useUnsortedCount } from '../hooks/useWorkSort'
 import { formatCurrency, getToday } from '../lib/helpers'
 import { isDiscretionary } from '../lib/financeReconciliation'
 import { openQuickAdd } from '../lib/quickAdd'
+import { openProfile } from '../lib/profile'
+import { savingsName, savingsPlan } from '../lib/vision'
 import {
   PACE_LABEL, goalProgress, greeting, money, monthPace, spendCurve, upcomingBills,
 } from '../lib/today'
@@ -158,13 +160,13 @@ export default function Dashboard() {
       })
     }
   }
-  const fundTarget = Number(financialGoal?.data?.savings_target)
-  if (fundTarget > 0) {
-    const saved = Number(financialGoal?.data?.saved_so_far) || 0
+  const fund = savingsPlan(financialGoal?.data, financialGoal?.target_date)
+  if (fund) {
+    const t = fund.target
     tiles.push({
-      key: 'fund', tone: 'mustard', kicker: 'Emergency fund', figure: String(Math.round(Math.min(1, saved / fundTarget) * 100)), small: '%',
-      sub: `${money(Math.round(saved))} of ${fundTarget >= 1000 ? `$${Math.round(fundTarget / 1000)}k` : money(fundTarget)}`,
-      onClick: () => navigate('/money/budget'),
+      key: 'fund', tone: 'mustard', kicker: savingsName(financialGoal.data), figure: String(Math.round(fund.ratio * 100)), small: '%',
+      sub: `${money(Math.round(fund.saved))} of ${t >= 1000 ? `$${Math.round(t / 1000)}k` : money(t)}`,
+      onClick: () => navigate('/vision'),
     })
   }
 
@@ -222,7 +224,7 @@ export default function Dashboard() {
           title={name ? `${greeting(now).replace(/^Good (.)/, (_, c) => c.toUpperCase())},` : greeting(now)}
           warm={name || undefined}
           avatarInitial={name ? name.charAt(0) : undefined}
-          onAvatar={() => navigate('/me')}
+          onAvatar={openProfile}
         />
       </div>
 
