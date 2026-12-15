@@ -1,6 +1,7 @@
-// Receives bank alert emails forwarded by the user's own Google Apps Script
-// and turns them into money_transactions rows. The script authenticates with
-// a per-user token; only its SHA-256 hash is stored (ingest_tokens).
+// Receives bank alert emails sent by the user's own Google Apps Script or
+// Zapier workflow and turns them into money_transactions rows. Callers
+// authenticate with a per-user key (body "token", "X-Vita-Key" header or
+// "Authorization: Bearer"); only its SHA-256 hash is stored (ingest_tokens).
 // Never stores the raw email body or any account/card digits.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -9,7 +10,7 @@ const MAX_MESSAGES = 50;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-vita-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -28,8 +29,16 @@ function scrub(s: string) {
     .slice(0, 200);
 }
 
-function parse(subject: string, body: string) {
-  const text = `${subject}\n${body}`.replace(/ /g, " ");
+// Drop CIBC's footer ("If you received this message in error…") so its
+// boilerplate words don't decide the direction.
+function mainText(body: string) {
+  const cut = body.search(/\n\s*(Sincerely|You can sign on|CIBC is committed|Do not respond)/i);
+  return cut > 0 ? body.slice(0, cut) : body;
+}
+
+function parse(subject: string, rawBody: string) {
+  const body = mainText(rawBody);
+  const text = `${subject}\n${body}`.replace(/\u00a0/g, " ");
   const amt = text.match(/\$\s?([\d,]+\.\d{2})/);
   const amount = amt ? Number(amt[1].replace(/,/g, "")) : null;
 
@@ -48,6 +57,10 @@ function parse(subject: string, body: string) {
     text.match(/\bto\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+was\s|\s+on\s|\.|,|\n)/);
   if (m) merchant = scrub(m[1]);
 
+  // Balance and threshold alerts state a balance, not money moving.
+  if (/\b(balance (is|was|has|fell|dropped)|below|above|threshold|available credit)\b/.test(lower) &&
+      !/(purchase|deposit|withdrawal|sent you|you sent)/.test(lower)) direction = null;
+
   const kind = /credit card|visa|mastercard/i.test(text) ? "credit_card" : "chequing";
   return { amount, direction, merchant, kind };
 }
@@ -56,13 +69,18 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: cors });
 
-  let payload: { token?: string; messages?: Array<Record<string, string>> };
+  let payload: { token?: string; messages?: Array<Record<string, string>>; [k: string]: unknown };
   try {
     payload = await req.json();
   } catch {
     return new Response(JSON.stringify({ error: "bad json" }), { status: 400, headers: cors });
   }
-  const token = String(payload.token || "");
+  const bearer = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const token = String(req.headers.get("x-vita-key") || payload.token || (bearer.length >= 32 ? bearer : ""));
+  // A single message may be posted flat ({id, from, subject, date, body}).
+  const messages = Array.isArray(payload.messages)
+    ? payload.messages
+    : payload.id ? [payload as Record<string, string>] : [];
   if (token.length < 32) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: cors });
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -82,7 +100,7 @@ Deno.serve(async (req) => {
 
   const rows = [];
   let skipped = 0;
-  for (const msg of (payload.messages || []).slice(0, MAX_MESSAGES)) {
+  for (const msg of messages.slice(0, MAX_MESSAGES)) {
     const from = String(msg.from || "");
     const id = String(msg.id || "");
     if (!id || !ALLOWED_SENDER.test(from.trim())) { skipped++; continue; }
