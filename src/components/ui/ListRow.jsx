@@ -6,7 +6,7 @@ export default function ListRow({ icon, dot, title, meta, amount, onClick, divid
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`w-full flex items-center gap-3 py-3.5 text-left ${onClick ? 'rounded-[12px] active:bg-card-2/60' : ''} ${divider ? 'border-b border-divider last:border-b-0' : ''} ${className}`}
+      className={`w-full flex items-center gap-3 py-3.5 text-left ${onClick ? 'active:bg-card-2/60' : ''} ${divider ? 'border-b border-divider last:border-b-0' : ''} ${className}`}
     >
       {dot && <span className="w-2.5 h-2.5 shrink-0 rounded-full self-start mt-[9px]" style={{ background: dot }} aria-hidden="true" />}
       {icon && (
@@ -15,11 +15,11 @@ export default function ListRow({ icon, dot, title, meta, amount, onClick, divid
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-[17px] text-fg truncate">{title}</span>
-        {meta && <span className="flex items-center gap-1.5 mt-0.5 text-[15px] text-muted">{meta}</span>}
+        <span className="block text-[16px] font-medium text-fg truncate">{title}</span>
+        {meta && <span className="flex items-center gap-1.5 mt-0.5 text-[14px] text-muted">{meta}</span>}
       </span>
       {amount != null && (
-        <span className="shrink-0 text-[17px] font-semibold text-fg tabular-nums">{amount}</span>
+        <span className="shrink-0 text-[16px] font-semibold text-fg tabular-nums">{amount}</span>
       )}
     </Tag>
   )

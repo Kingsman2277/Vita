@@ -1,77 +1,110 @@
 @import "tailwindcss";
 
-/* ─── WARM INSTRUMENT (redesign B + C, docs/redesign) ───
-   Light by default, warm dark at night: the theme follows the system.
-   Two token systems still coexist while screens are rebuilt: the older
-   shadcn-style names (--card, --primary, --muted-foreground…) and the
-   design "D" Tailwind colours (bg-card, text-fg, text-muted…). Both are
-   pointed at the same palette here, so every screen takes the new look.
-   Contrast (WCAG): fg 13.5:1, muted 5.3:1 on the page ground; muted-2 is
-   for decoration and disabled states only, never for text people read. */
+/* ─── NOTEBOOK × COLOUR STORY (redesign, directions D + C) ───
+   Light by default, a dark notebook at night: the theme follows the system.
+   The page is graph paper with a red margin line. Words that carry voice
+   (titles, notes, nudges) are handwritten in blue pen (--nb-pen, Caveat);
+   numbers are always printed (Schibsted Grotesk) so they stay readable.
+   Each area keeps one colour, used for its taped-in cards:
+   orange = action and money going out, sage = health and on track,
+   mustard = savings and "close to the limit", black = bills.
+   Older names (--wi-*, shadcn-style, design "D" Tailwind colours) all point
+   at this palette, so every screen takes the new look.
+   Contrast (WCAG): ink 16:1, muted 6.6:1 and pen 9.6:1 on the paper. */
 
 :root {
   color-scheme: light;
 
-  /* ground, surfaces, ink */
-  --wi-bg: #efebe4;        /* the page */
-  --wi-panel: #fbf8f2;     /* the one raised panel, sheets */
-  --wi-inset: #e6e0d5;     /* inputs, chips, tracks */
-  --wi-track: #e4ddd2;     /* segmented-control track */
-  --wi-line: #d6cec1;
-  --wi-divider: #ddd6ca;
-  --wi-ink: #24211d;
-  --wi-ink-2: #48423a;
-  --wi-muted: #665f55;
-  --wi-muted-2: #8a8276;
+  /* paper, surfaces, ink */
+  --wi-bg: #fbfaf4;        /* the paper */
+  --wi-panel: #fffdf7;     /* cards and sheets laid on the paper */
+  --wi-inset: #f1ede2;     /* inputs, chips, tracks */
+  --wi-track: #ece6d8;
+  --wi-line: #d9d1c0;
+  --wi-divider: rgb(70 110 200 / 0.28);  /* the ruled line */
+  --wi-ink: #1d1a16;
+  --wi-ink-2: #3d3830;
+  --wi-muted: #5f584e;
+  --wi-muted-2: #8c857a;
 
-  /* meaning: orange = action and money going out, sage = health and
-     things on track, mustard = savings and "close to the limit" */
   --wi-orange: #c4541f;    /* text and strokes */
-  --wi-orange-fill: #d9622b; /* the + button, gauges, bars */
+  --wi-orange-fill: #d9622b;
   --wi-orange-soft: rgb(217 98 43 / 0.14);
-  --wi-sage: #4f7349;
-  --wi-sage-fill: #6a8f63;
-  --wi-sage-soft: rgb(106 143 99 / 0.16);
+  --wi-sage: #4a6e44;
+  --wi-sage-fill: #5d8456;
+  --wi-sage-soft: rgb(93 132 86 / 0.16);
   --wi-mustard: #876710;
-  --wi-mustard-fill: #d6a93a;
-  --wi-mustard-soft: rgb(214 169 58 / 0.18);
+  --wi-mustard-fill: #e2b445;
+  --wi-mustard-soft: rgb(226 180 69 / 0.22);
   --wi-red: #b3261e;
   --wi-red-soft: rgb(179 38 30 / 0.12);
   --wi-slate: #4e6a7c;
   --wi-plum: #8a4f6c;
 
-  --wi-shadow: 0 1px 2px rgb(60 45 25 / 0.05), 0 14px 32px -20px rgb(60 45 25 / 0.35);
-  --wi-frost: rgb(251 248 242 / 0.9);
+  /* notebook */
+  --nb-pen: #1f3c8c;                     /* handwriting, outlines */
+  --nb-pen-2: #5c6f9e;                   /* quieter pen: idle tabs, hints */
+  --nb-pen-soft: rgb(31 60 140 / 0.35);  /* dashed tracks, empty boxes */
+  --nb-grid: rgb(70 110 200 / 0.12);
+  --nb-margin: rgb(214 80 80 / 0.42);
+  --nb-sticky: #ffe78f;                  /* bills */
+  --nb-sticky-ink: #3b2f06;
+  --nb-sticky-2: #fbd3c4;                /* money owed to you */
+  --nb-sticky-2-ink: #5a1f0c;
+  --nb-tape: rgb(255 255 255 / 0.5);
+  /* taped-in colour cards and the text on them */
+  --nb-orange: #c8561f;  --nb-on-orange: #fff4ea;
+  --nb-sage: #557a4f;    --nb-on-sage: #f6fbf4;
+  --nb-mustard: #e2b445; --nb-on-mustard: #2c2209;
+  --nb-black: #1d1a16;   --nb-on-black: #f3ede2;
+
+  --wi-shadow: 0 12px 20px -14px rgb(40 30 10 / 0.55);
+  --wi-frost: rgb(251 250 244 / 0.92);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --wi-bg: #191612;
-    --wi-panel: #24201b;
-    --wi-inset: #2f2a23;
-    --wi-track: #100e0b;
-    --wi-line: #3d362d;
-    --wi-divider: #332d26;
-    --wi-ink: #f1ece3;
-    --wi-ink-2: #d8d0c3;
-    --wi-muted: #aca293;
-    --wi-muted-2: #7f766a;
-    --wi-orange: #ef7f49;
+    /* a dark notebook: navy-black paper, chalk-blue pen */
+    --wi-bg: #14161c;
+    --wi-panel: #1c1f27;
+    --wi-inset: #262a34;
+    --wi-track: #0f1116;
+    --wi-line: #343946;
+    --wi-divider: rgb(140 170 255 / 0.2);
+    --wi-ink: #eef0f5;
+    --wi-ink-2: #d2d6e0;
+    --wi-muted: #a3a9b8;
+    --wi-muted-2: #757c8c;
+    --wi-orange: #f08a57;
     --wi-orange-fill: #e8733d;
     --wi-orange-soft: rgb(239 127 73 / 0.18);
     --wi-sage: #93b88a;
-    --wi-sage-fill: #7fa577;
+    --wi-sage-fill: #6f9768;
     --wi-sage-soft: rgb(147 184 138 / 0.16);
-    --wi-mustard: #e0b94a;
+    --wi-mustard: #e6c15a;
     --wi-mustard-fill: #d9ad3c;
-    --wi-mustard-soft: rgb(224 185 74 / 0.16);
+    --wi-mustard-soft: rgb(224 185 74 / 0.18);
     --wi-red: #f08a7e;
     --wi-red-soft: rgb(240 138 126 / 0.16);
     --wi-slate: #9bb6c8;
     --wi-plum: #d39ab6;
-    --wi-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 32px -20px rgb(0 0 0 / 0.7);
-    --wi-frost: rgb(36 32 27 / 0.9);
+    --nb-pen: #b4c4ff;
+    --nb-pen-2: #8390b4;
+    --nb-pen-soft: rgb(180 196 255 / 0.35);
+    --nb-grid: rgb(140 170 255 / 0.07);
+    --nb-margin: rgb(240 110 110 / 0.3);
+    --nb-sticky: #e9cf6e;
+    --nb-sticky-ink: #2e2405;
+    --nb-sticky-2: #e8b39f;
+    --nb-sticky-2-ink: #451707;
+    --nb-tape: rgb(255 255 255 / 0.22);
+    --nb-orange: #c8561f;
+    --nb-sage: #4f7449;
+    --nb-mustard: #d9ad3c;
+    --nb-black: #0b0c10;   --nb-on-black: #eef0f5;
+    --wi-shadow: 0 12px 24px -14px rgb(0 0 0 / 0.8);
+    --wi-frost: rgb(20 22 28 / 0.92);
   }
 }
 
@@ -194,15 +227,19 @@
   --color-danger: var(--wi-red);
   --color-white-btn: var(--wi-ink);
   --color-frost: var(--wi-frost);
+  --color-danger-soft: var(--wi-red-soft);
+  --color-pen: var(--nb-pen);
+  --color-pen-2: var(--nb-pen-2);
+  --color-pen-soft: var(--nb-pen-soft);
 }
 
 @theme {
-  /* One family, a strict scale (spec page 5). Weights above 700 would be
-     synthesised from the 700 cut, so they are capped there. */
-  --font-sans: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
-  --font-serif: "Source Serif 4", "Source Serif Pro", Georgia, serif;
-  --font-weight-extrabold: 700;
-  --font-weight-black: 700;
+  /* Printed text and every number: Schibsted Grotesk (heavy weights for
+     the big figures). Handwriting for titles and notes: Caveat. The old
+     serif name now points at the hand, so leftover uses read as pen. */
+  --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  --font-serif: var(--font-hand);
 
   --radius-card: 24px;
   --radius-sheet: 28px;
@@ -230,6 +267,12 @@
     font-optical-sizing: auto;
     font-variant-numeric: lining-nums;
     background-color: var(--background);
+    /* graph paper, fixed so it doesn't swim under the scroll */
+    background-image:
+      linear-gradient(var(--nb-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--nb-grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+    background-attachment: fixed;
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -239,19 +282,19 @@
 
 /* ─── TYPOGRAPHY ─── */
 .page-title {
-  font-size: 34px;
-  font-weight: 400;
-  letter-spacing: -0.015em;
-  line-height: 1.15;
-  color: var(--foreground);
+  font-family: var(--font-hand);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--nb-pen);
 }
 
 .stat-label {
   display: block;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--muted-foreground);
   line-height: 1.3;
   white-space: nowrap;
@@ -276,7 +319,7 @@
   font-size: 32px;
   font-weight: 400;
   letter-spacing: -0.015em;
-  font-variant-numeric: lining-nums tabular-nums;
+  font-variant-numeric: lining-nums proportional-nums;
   line-height: 1.1;
   color: var(--foreground);
 }
@@ -315,12 +358,12 @@
   margin-right: auto;
   /* Use safe-area-inset-top so iPhone notch/Dynamic Island doesn't cover content */
   padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
-  padding-right: calc(env(safe-area-inset-right, 0px) + 18px);
   padding-bottom: 24px;
-  padding-left: calc(env(safe-area-inset-left, 0px) + 18px);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 30px);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 18px);
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 32px;
 }
 @media (min-width: 768px) {
   .page-container {
@@ -710,10 +753,8 @@
 }
 .form-label {
   display: block;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.03em;
   color: var(--muted-foreground);
   margin-bottom: 8px;
 }
@@ -926,10 +967,10 @@
 }
 
 .day-picker-weekday {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   line-height: 1;
 }
 .day-picker-num {
@@ -972,20 +1013,27 @@
 
 /* ─── WARM INSTRUMENT: LABELS, PRESS, ARRIVAL (spec page 5) ─── */
 
-/* Labels: true small capitals, not tiny spaced-out letters. Screens built
-   for the old look mark labels with Tailwind's `uppercase` plus tracking
-   at 9–11px; this turns every one of them into small caps at a readable
-   size without touching each screen. Unlayered on purpose, so it outranks
-   the size and tracking utilities on the same element. */
+/* Labels: one quiet style everywhere. Screens built for the old look
+   mark labels with `uppercase` at 9–11px; this sets every one to the same
+   readable 12px label without touching each screen. Unlayered on purpose,
+   so it outranks the size and tracking utilities on the same element. */
 .uppercase {
-  text-transform: none;
-  font-variant-caps: all-small-caps;
-  font-size: 14px;
-  letter-spacing: 0.03em;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.wi-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
 }
 
-/* Amounts line up in columns. */
-.tabular-nums, .num { font-variant-numeric: lining-nums tabular-nums; }
+/* Schibsted Grotesk's tabular figures give the decimal point a full digit's
+   width ("$82 . 40"), so amounts use its proportional lining figures; the
+   rows right-align, which keeps totals readable. Unlayered on purpose, so it
+   also wins over Tailwind's `tabular-nums` utility. */
+.tabular-nums, .num { font-variant-numeric: lining-nums proportional-nums; }
 
 /* Press: everything tappable gives way a few percent under the finger. */
 @layer base {
@@ -1019,7 +1067,121 @@
 @keyframes wi-grow-x { from { transform: scaleX(0); } }
 .wi-fill-x { transform-origin: left center; animation: wi-grow-x 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both 120ms; }
 
+@keyframes wi-arc-in { from { stroke-dashoffset: 100; } }
+.wi-arc { animation: wi-arc-in 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both 150ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  .page-container > *, .wi-fill-x { animation: none; }
+  .page-container > *, .wi-fill-x, .wi-arc { animation: none; }
   button:not(:disabled):active, a:active, [role="button"]:active, summary:active { transform: none; }
+}
+
+/* ─── NOTEBOOK PIECES ─── */
+
+/* The red margin line down the left of the page, on phones. Content sits
+   just to its right (.page-container's 30px left padding). */
+@media (max-width: 767px) {
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(env(safe-area-inset-left, 0px) + 18px);
+    width: 1.5px;
+    background: var(--nb-margin);
+    pointer-events: none;
+    z-index: 0;
+  }
+  #root { position: relative; z-index: 1; }
+}
+
+/* Handwriting: titles, notes, nudges. Never for numbers people compare. */
+.nb-hand {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--nb-pen);
+}
+
+/* A taped-in colour card. Pick a colour with nb-card-orange / -sage /
+   -mustard / -black; tilt it a little with --tilt. */
+.nb-card {
+  position: relative;
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: var(--wi-shadow);
+  transform: rotate(var(--tilt, 0deg));
+}
+.nb-card-orange { background: var(--nb-orange); color: var(--nb-on-orange); }
+.nb-card-sage { background: var(--nb-sage); color: var(--nb-on-sage); }
+.nb-card-mustard { background: var(--nb-mustard); color: var(--nb-on-mustard); }
+.nb-card-black { background: var(--nb-black); color: var(--nb-on-black); }
+.nb-card-paper { background: var(--wi-panel); color: var(--wi-ink); border: 1.6px solid var(--nb-pen); }
+.nb-tape {
+  position: absolute;
+  top: -11px;
+  left: var(--tape-x, 50%);
+  width: 72px;
+  height: 22px;
+  transform: translateX(-50%) rotate(var(--tape-tilt, -3deg));
+  background: var(--nb-tape);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  pointer-events: none;
+}
+/* The label and the big printed figure on a card. */
+.nb-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.nb-figure {
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  font-variant-numeric: lining-nums proportional-nums;
+}
+.nb-chip {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.2);
+}
+
+/* A sticky note. */
+.nb-sticky {
+  position: relative;
+  padding: 14px 16px 16px;
+  background: var(--nb-sticky);
+  color: var(--nb-sticky-ink);
+  transform: rotate(var(--tilt, -2deg));
+  box-shadow: 0 12px 18px -10px rgb(80 60 0 / 0.45);
+}
+.nb-sticky-pink { background: var(--nb-sticky-2); color: var(--nb-sticky-2-ink); }
+
+/* Outlined in pen with a hard offset shadow: the tab bar, the +, chips. */
+.nb-outline {
+  border: 2px solid var(--nb-pen);
+  box-shadow: 3px 3px 0 var(--nb-pen);
+}
+
+/* Pen strokes that draw themselves in once. */
+.nb-draw {
+  stroke-dasharray: 600;
+  stroke-dashoffset: 600;
+  animation: nb-draw 1.3s cubic-bezier(0.4, 0.1, 0.3, 1) forwards 0.3s;
+}
+@keyframes nb-draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-draw { animation: none; stroke-dashoffset: 0; }
+}
+
+/* Sheets are a page of the same graph paper. */
+.nb-sheet {
+  background-image:
+    linear-gradient(var(--nb-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--nb-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
 }

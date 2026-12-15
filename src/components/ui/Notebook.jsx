@@ -1,0 +1,62 @@
+// Notebook pieces (redesign D × C): the hand-drawn bits that every screen
+// shares. Words in pen, numbers printed; see the NOTEBOOK notes in app.css.
+
+// The wobbly orange underline under a page title.
+export function Scribble({ width = 160, color = 'var(--wi-orange-fill)', className = '' }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 260 14" preserveAspectRatio="none" className={`block ${className}`} style={{ width, height: 12 }}>
+      <path className="nb-draw" d="M2 9 C 60 3, 120 12, 180 6 S 240 8, 258 4" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+// A hand-drawn checkbox; the tick draws itself in when it becomes done.
+export function HandBox({ checked = false, size = 26, color = 'var(--nb-pen)' }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="shrink-0" style={{ width: size, height: size }}>
+      <path d="M3.5 4.2 Q12 3.2 20.6 4 Q21.3 12 20.4 20.3 Q12 21.2 3.8 20.5 Q3 12 3.5 4.2Z" fill="none" stroke={color} strokeWidth="1.6" />
+      {checked && <path className="nb-draw" d="M5 13 L10 18 L20 4" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  )
+}
+
+// A strip of tape holding a card onto the page.
+export function Tape({ x = '50%', tilt = -3 }) {
+  return <i aria-hidden="true" className="nb-tape" style={{ '--tape-x': x, '--tape-tilt': `${tilt}deg` }} />
+}
+
+// A colour card taped onto the page. tone: orange | sage | mustard | black | paper.
+export function ColorCard({ tone = 'orange', tilt = 0, tape = true, tapeX, tapeTilt, as: As = 'div', className = '', style, children, ...rest }) {
+  return (
+    <As className={`nb-card nb-card-${tone} ${As === 'button' ? 'w-full text-left' : ''} ${className}`} style={{ '--tilt': `${tilt}deg`, ...style }} {...rest}>
+      {tape && <Tape x={tapeX} tilt={tapeTilt} />}
+      {children}
+    </As>
+  )
+}
+
+// A sticky note. tone: yellow | pink.
+export function Sticky({ tone = 'yellow', tilt = -2, as: As = 'div', className = '', children, ...rest }) {
+  return (
+    <As className={`nb-sticky ${tone === 'pink' ? 'nb-sticky-pink' : ''} ${As === 'button' ? 'text-left' : ''} ${className}`} style={{ '--tilt': `${tilt}deg` }} {...rest}>
+      {children}
+    </As>
+  )
+}
+
+// A line drawn in pen through `points` ([0..1] x, [0..1] y, y up), with an
+// optional dashed pace line from (0,0) to (1,1) and a dot on the last point.
+export function DrawnLine({ points = [], pace = true, color = 'currentColor', width = 170, height = 90, className = '', style }) {
+  const pad = 6
+  const px = x => pad + x * (width - pad * 2)
+  const py = y => height - pad - y * (height - pad * 2)
+  const d = points.map((p, i) => `${i ? 'L' : 'M'} ${px(p[0]).toFixed(1)} ${py(p[1]).toFixed(1)}`).join(' ')
+  const last = points[points.length - 1]
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={className} style={style}>
+      {pace && <path d={`M ${px(0)} ${py(0)} L ${px(1)} ${py(1)}`} fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="5 6" opacity="0.6" />}
+      {points.length > 1 && <path className="nb-draw" d={d} fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
+      {last && <circle cx={px(last[0])} cy={py(last[1])} r="5" fill={color} />}
+    </svg>
+  )
+}

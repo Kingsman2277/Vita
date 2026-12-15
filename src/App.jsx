@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import BottomNav from './components/ui/BottomNav'
 import QuickAddSheet from './components/QuickAddSheet'
@@ -32,6 +32,15 @@ export default function App() {
   const { isAuthenticated, user, loading } = useAuth()
   const { paused, loading: pauseLoading, recheck } = usePauseStatus(user?.id)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [quickAddType, setQuickAddType] = useState(null)
+
+  // Any screen can open the + sheet on a given type (Today's "Log your
+  // weight" row, for one) with openQuickAdd() from lib/quickAdd.js.
+  useEffect(() => {
+    const onOpen = (e) => { setQuickAddType(e.detail?.type || null); setQuickAddOpen(true) }
+    window.addEventListener('vita:quick-add', onOpen)
+    return () => window.removeEventListener('vita:quick-add', onOpen)
+  }, [])
 
   // While we resolve the persisted session, show a neutral shell instead
   // of flashing the login screen to already-signed-in users.
@@ -50,7 +59,7 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <Sidebar onQuickAdd={() => setQuickAddOpen(true)} />
+      <Sidebar onQuickAdd={() => { setQuickAddType(null); setQuickAddOpen(true) }} />
       <div className="safe-bottom">
         <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -80,8 +89,8 @@ export default function App() {
         </Routes>
         </Suspense>
       </div>
-      <BottomNav onQuickAdd={() => setQuickAddOpen(true)} />
-      <QuickAddSheet open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+      <BottomNav onQuickAdd={() => { setQuickAddType(null); setQuickAddOpen(true) }} />
+      <QuickAddSheet open={quickAddOpen} preferredType={quickAddType} onClose={() => setQuickAddOpen(false)} />
     </div>
   )
 }

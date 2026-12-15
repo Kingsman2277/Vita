@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { Scribble } from './Notebook'
 
-// Warm Instrument page header (spec page 5).
-// - `caption` is the small-caps line above the title (a date, a count).
-// - `title` is the large serif title; `warm` is the one italic word that
-//   makes it personal ("Your *money*", "Good morning, *Matteo*").
-// - As the large title scrolls away, a frosted compact bar settles in at
+// Notebook page header (redesign D × C).
+// - `caption` is the small handwritten line above the title (a date, a count).
+// - `title` is the big handwritten title, underlined with an orange
+//   scribble; `warm` is the personal part ("Morning, *Matteo*").
+// - `avatarInitial` draws a pen-outlined initial on the right (the way
+//   into your profile and settings); `onAvatar` makes it a button.
+// - As the large title scrolls away, a compact paper bar settles in at
 //   the top with the same title, so you always know where you are.
-export default function AppHeader({ title, warm, caption, avatarInitial, right, className = '' }) {
+export default function AppHeader({ title, warm, caption, avatarInitial, onAvatar, right, className = '' }) {
   const titleRef = useRef(null)
   const [compact, setCompact] = useState(false)
 
@@ -26,42 +29,38 @@ export default function AppHeader({ title, warm, caption, avatarInitial, right, 
     <>
       <div
         aria-hidden={!compact}
-        className={`fixed inset-x-0 top-0 z-30 md:left-64 bg-frost border-b border-line/60 motion-safe:transition-[opacity,transform] motion-safe:duration-200 ${
+        className={`fixed inset-x-0 top-0 z-30 md:left-64 bg-frost border-b-2 border-pen motion-safe:transition-[opacity,transform] motion-safe:duration-200 ${
           compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
-          WebkitBackdropFilter: 'blur(14px) saturate(140%)',
-          backdropFilter: 'blur(14px) saturate(140%)',
         }}
       >
-        <p className="h-12 grid place-items-center text-[17px] font-semibold text-fg truncate px-16">{full}</p>
+        <p className="h-12 grid place-items-center nb-hand text-[26px] truncate px-16">{full}</p>
       </div>
 
       <header className={`flex items-start justify-between gap-3 ${className}`}>
-        <div className="flex items-center gap-3 min-w-0">
-          {avatarInitial && (
-            <span
-              className="w-[46px] h-[46px] shrink-0 rounded-full grid place-items-center text-xl font-semibold text-white"
-              style={{ background: 'var(--wi-orange-fill)' }}
-              aria-hidden="true"
-            >
-              {avatarInitial.toUpperCase()}
-            </span>
-          )}
-          <div className="min-w-0">
-            {caption && (
-              <p className="text-[15px] font-semibold text-muted" style={{ fontVariantCaps: 'all-small-caps', letterSpacing: '0.03em' }}>
-                {caption}
-              </p>
-            )}
-            <h1 ref={titleRef} className="text-[34px] leading-[1.1] font-normal tracking-[-0.015em] text-fg">
-              {title}
-              {warm && <> <i className="italic">{warm}</i></>}
-            </h1>
-          </div>
+        <div className="min-w-0">
+          {caption && <p className="nb-hand text-[21px] font-medium mb-0.5">{caption}</p>}
+          <h1 ref={titleRef} className={`nb-hand ${full.length > 12 ? 'text-[44px]' : 'text-[50px]'} leading-[1]`}>
+            {title}
+            {warm && <> {warm}</>}
+          </h1>
+          <Scribble width={full.length > 12 ? 220 : 150} className="mt-0.5" />
         </div>
         {right && <div className="shrink-0">{right}</div>}
+        {!right && avatarInitial && (() => {
+          const Tag = onAvatar ? 'button' : 'span'
+          return (
+            <Tag
+              {...(onAvatar ? { type: 'button', onClick: onAvatar, 'aria-label': 'Profile and settings' } : { 'aria-hidden': true })}
+              className="shrink-0 w-[44px] h-[44px] rounded-full grid place-items-center bg-card border-2 border-pen nb-hand text-[22px]"
+              style={{ boxShadow: '2px 2px 0 var(--nb-pen)' }}
+            >
+              {avatarInitial.toUpperCase()}
+            </Tag>
+          )
+        })()}
       </header>
     </>
   )

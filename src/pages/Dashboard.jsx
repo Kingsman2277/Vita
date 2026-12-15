@@ -1,9 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  AppHeader, AreaChart, Card, EmptyState, IconButton, ProgressRing,
-  SectionHeader, SegmentedControl, Skeleton, StatTile, TagPill, WeekRow,
-} from '../components/ui'
+import { AppHeader, Button, ColorCard, DrawnLine, Group, PlanRow, SectionHeader, Skeleton, Sticky } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatures } from '../hooks/useFeatures'
 import { useExpenses } from '../hooks/useExpenses'
@@ -13,156 +10,101 @@ import { useWorkoutLogs } from '../hooks/useWorkoutLogs'
 import { useWeightLogs } from '../hooks/useWeightLogs'
 import { useGoals } from '../hooks/useGoals'
 import { useUnsortedCount } from '../hooks/useWorkSort'
-import { formatCurrency } from '../lib/helpers'
+import { formatCurrency, getToday } from '../lib/helpers'
+import { isDiscretionary } from '../lib/financeReconciliation'
+import { openQuickAdd } from '../lib/quickAdd'
+import {
+  PACE_LABEL, goalProgress, greeting, money, monthPace, spendCurve, upcomingBills,
+} from '../lib/today'
 
-// "SATURDAY, 31 OCTOBER" — the mockup's caption. Built from parts because
-// no single locale gives weekday-comma-day-month in that order.
-function longCaption(date) {
-  const weekday = date.toLocaleDateString('en-CA', { weekday: 'long' })
-  const day = date.getDate()
-  const month = date.toLocaleDateString('en-CA', { month: 'long' })
-  return `${weekday}, ${day} ${month}`.toUpperCase()
+// Today (redesign D × C: notebook words, printed numbers, colour cards).
+// A handwritten greeting, the month's spending on a taped-in orange card,
+// a sage card for training and a mustard one for savings, today's list on
+// the ruled lines, and the bills on a sticky note.
+
+function mealNow(date = new Date()) {
+  const h = date.getHours()
+  if (h < 11) return 'breakfast'
+  if (h < 16) return 'lunch'
+  return 'dinner'
 }
 
-function SettingsIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  )
+// "Monday, 14 Dec": the handwritten line above the greeting.
+function shortDate(d) {
+  const weekday = d.toLocaleDateString('en-CA', { weekday: 'long' })
+  const month = d.toLocaleDateString('en-CA', { month: 'short' }).replace('.', '')
+  return `${weekday}, ${d.getDate()} ${month}`
 }
 
-// Shows only when something is waiting for a personal-or-work call.
-function SortNudge({ onClick }) {
-  const count = useUnsortedCount()
-  if (!count) return null
-  return (
-    <Card onClick={onClick} padding="sm" aria-label={`${count} transactions to sort as personal or work`}>
-      <div className="flex items-center gap-3">
-        <span className="w-10 h-10 shrink-0 rounded-[12px] bg-accent-soft grid place-items-center text-lg" aria-hidden="true">↔</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold text-fg">{count} transaction{count === 1 ? '' : 's'} to sort</span>
-          <span className="block text-xs text-muted">Swipe each one: personal or work</span>
-        </span>
-        <span className="text-muted" aria-hidden="true">›</span>
-      </div>
-    </Card>
-  )
+// A plan day named after the weekday ("Monday") tells you nothing on a
+// Monday, so those read as "Training"; real names ("Push day") stay.
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+function sessionLabel(label) {
+  const l = (label || '').trim()
+  return !l || WEEKDAYS.includes(l.toLowerCase()) ? 'Training' : l
 }
 
-function MoneyCard({ onClick }) {
-  const { monthlyTotal } = useExpenses()
-  const { discretionary } = useBudget()
+function Amount({ value }) {
+  // Cents step back.
+  const [whole, cents] = formatCurrency(value).split('.')
+  return <>{whole}<span className="text-[0.42em] tracking-normal opacity-85">.{cents}</span></>
+}
 
-  if (!(discretionary > 0)) {
+function SpendCard({ pace, curve, onOpen, onSetup }) {
+  if (!pace.ready) {
     return (
-      <Card onClick={onClick}>
-        <p className="text-xs font-medium text-muted">Discretionary left</p>
-        <p className="text-[17px] font-semibold text-fg mt-1">Set up your budget</p>
-        <p className="text-xs text-muted mt-1">Add your income and savings to track what's left.</p>
-      </Card>
+      <ColorCard tone="paper" tilt={-0.6} className="text-center">
+        <p className="nb-kicker text-muted">Left to spend</p>
+        <p className="nb-hand text-[34px] mt-1">Set up your budget</p>
+        <p className="text-[15px] leading-relaxed text-muted mt-1 mb-5 max-w-[32ch] mx-auto">Add your income, bills and savings, and Vita shows what's left to spend each day.</p>
+        <Button size="md" onClick={onSetup}>Set up budget</Button>
+      </ColorCard>
     )
   }
 
-  const left = discretionary - monthlyTotal
-  const leftRatio = left / discretionary
-
-  // "On track" compares how much budget is left against how much of the
-  // month is left: ahead of the calendar is on track, behind it is not.
-  const now = new Date()
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  const monthRemaining = (daysInMonth - now.getDate() + 1) / daysInMonth
-  const over = left < 0
-  const onTrack = leftRatio >= monthRemaining
+  const over = pace.left < 0
+  const status = PACE_LABEL[pace.status].replace(/^./, c => c.toUpperCase())
+  const label = `${over ? 'Over budget by' : 'Left to spend'} ${formatCurrency(Math.abs(pace.left))}. ${status}. Spent ${Math.round(pace.spentRatio * 100)} percent of the month's spending money; pace is ${Math.round(pace.paceRatio * 100)} percent.`
 
   return (
-    <Card onClick={onClick} aria-label={`Discretionary left: ${formatCurrency(left)}. Tap for details.`}>
-      <div className="flex items-center gap-4">
-        <ProgressRing
-          value={Math.max(0, leftRatio)}
-          label={`${Math.max(0, Math.round(leftRatio * 100))}%`}
-          sub="left"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted truncate">
-              Discretionary left · {now.toLocaleDateString('en-CA', { month: 'short' })}
-            </p>
-            <TagPill tone={onTrack && !over ? 'accent' : 'neutral'}>
-              {over ? 'Over' : onTrack ? 'On track' : 'Behind'}
-            </TagPill>
-          </div>
-          <p className={`text-[28px] font-bold tracking-[-0.02em] tabular-nums leading-tight mt-1 ${over ? 'text-danger' : 'text-fg'}`}>
-            {formatCurrency(left)}
-          </p>
-          <p className="text-[13px] text-muted mt-0.5">
-            {formatCurrency(monthlyTotal)} spent of {formatCurrency(discretionary)}
-          </p>
+    <ColorCard tone="orange" tilt={-1} as="button" onClick={onOpen} aria-label={label}>
+      <p className="nb-kicker">{over ? 'Over by' : 'Left to spend'}</p>
+      <p className="nb-figure text-[60px] mt-1.5"><Amount value={Math.abs(pace.left)} /></p>
+      <span className="nb-chip mt-3">{over ? status : `${status} · ${money(Math.round(pace.perDay))} a day`}</span>
+      {curve.length > 1 && (
+        <div className="flex items-end gap-3 mt-3">
+          <p className="nb-hand text-[18px] font-semibold flex-1 min-w-0" style={{ color: 'inherit' }}>you are here, the dashes are pace</p>
+          <DrawnLine points={curve} color="var(--nb-on-orange)" width={170} height={84} className="shrink-0 w-[56%] max-w-[200px] h-auto" />
         </div>
-      </div>
-    </Card>
+      )}
+    </ColorCard>
   )
 }
 
-function WeightCard({ onViewAll }) {
-  const { logs } = useWeightLogs()
-  const { bodyGoal } = useGoals()
-
-  const series = useMemo(() => {
-    const cutoff = new Date()
-    cutoff.setDate(cutoff.getDate() - 60)
-    return logs
-      .filter(l => new Date(`${l.date}T00:00:00`) >= cutoff)
-      .map(l => ({ d: l.date.slice(5), lb: Number(l.weight) }))
-      .filter(p => isFinite(p.lb))
-  }, [logs])
-
-  if (series.length === 0) {
-    return (
-      <Card>
-        <SectionHeader title="Weight trend" />
-        <EmptyState
-          icon="⚖️"
-          title="No weights logged"
-          desc="Log a weight from the + button to start a trend."
-        />
-      </Card>
-    )
-  }
-
-  const target = Number(bodyGoal?.target_weight)
-  const latest = series[series.length - 1].lb
-
-  // Slope over the window, expressed per week — enough for a one-line
-  // summary without pulling in the full pace model.
-  let perWeek = null
-  if (series.length >= 2) {
-    const first = series[0].lb
-    const days = Math.max(1, (logs.length && series.length) ? series.length - 1 : 1)
-    perWeek = ((latest - first) / days) * 7
-  }
-
-  const parts = [`${latest.toFixed(1)} lb`]
-  if (perWeek != null && isFinite(perWeek)) {
-    parts.push(`${perWeek < 0 ? '−' : '+'}${Math.abs(perWeek).toFixed(1)} lb/wk`)
-  }
-  if (isFinite(target)) parts.push(`on pace for ${target}`)
-
+function Tile({ tone, kicker, figure, small, sub, tilt, tapeX, onClick }) {
   return (
-    <Card>
-      <SectionHeader title="Weight trend" action={onViewAll && { label: 'View all', onClick: onViewAll }} />
-      <p className="text-[13px] text-muted mt-1">{parts.join(' · ')}</p>
-      <AreaChart
-        data={series}
-        xKey="d"
-        yKey="lb"
-        showAxis={false}
-        height={140}
-        refLine={isFinite(target) ? { y: target } : undefined}
-        className="mt-3"
-      />
-    </Card>
+    <ColorCard tone={tone} tilt={tilt} tapeX={tapeX} tapeTilt={tilt * 3} as="button" onClick={onClick} className="!p-4">
+      <p className="text-[12px] font-bold truncate">{kicker}</p>
+      <p className="nb-figure text-[40px] mt-1.5">{figure}{small && <span className="text-[20px] tracking-normal">{small}</span>}</p>
+      {sub && <p className="text-[13px] font-medium mt-1 truncate">{sub}</p>}
+    </ColorCard>
+  )
+}
+
+function BillsNote({ bills, setAside, onOpen }) {
+  return (
+    <Sticky as="button" onClick={onOpen} className="block ml-4 w-[min(270px,88%)]" aria-label={`Bills coming up: ${bills.map(b => `${b.name} ${money(b.amount)}`).join(', ')}`}>
+      <p className="nb-hand text-[25px]" style={{ color: 'inherit' }}>Bills coming up</p>
+      {bills.map(b => (
+        <div key={b.id || b.name} className="flex items-baseline justify-between gap-3 mt-1.5">
+          <span className="nb-hand text-[21px] font-semibold truncate" style={{ color: 'inherit' }}>{b.name}</span>
+          <span className="shrink-0 text-[15px] font-bold tabular-nums">
+            {money(b.amount)} · {b.due.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }).replace('.', '')}
+          </span>
+        </div>
+      ))}
+      {setAside && <p className="nb-hand text-[19px] mt-2" style={{ color: '#2f6b3b' }}>all set aside ✓</p>}
+    </Sticky>
   )
 }
 
@@ -170,122 +112,156 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const { username } = useAuth()
   const { hasFeature, loading: featuresLoading } = useFeatures()
-  const [range, setRange] = useState('today')
 
-  const { expenses, todayTotal, loading: expLoading } = useExpenses()
-  const { logs: foodLogs, todayCalories, todayProtein, todayCarbs, todayFat, loading: foodLoading } = useFoodLogs()
-  const { loading: budgetLoading } = useBudget()
-  const { streak, weekRow, completedCount, totalCount, loading: workoutLoading } = useWorkoutLogs()
+  const { expenses, monthlyTotal, loading: expLoading } = useExpenses()
+  const { todayLogs, todayCalories, loading: foodLoading } = useFoodLogs()
+  const { discretionary, recurring, loading: budgetLoading } = useBudget()
+  const { dayTemplate, allDone, completedCount, totalCount, hasTemplates, loading: workoutLoading } = useWorkoutLogs()
+  const { logs: weightLogs, latest: latestWeight, loading: weightLoading } = useWeightLogs()
+  const { bodyGoal, financialGoal, loading: goalsLoading } = useGoals()
+  const unsorted = useUnsortedCount()
 
   const showMoney = hasFeature('finance') || hasFeature('budget')
   const showFood = hasFeature('food')
   const showWorkout = hasFeature('workout')
-  const showWeight = hasFeature('goals')
+  const showGoals = hasFeature('goals')
 
-  // Seven-day aggregates for the Weekly segment. Both hooks already hold
-  // the full rows, so this needs no extra queries.
-  const weekly = useMemo(() => {
-    const cutoff = new Date()
-    cutoff.setHours(0, 0, 0, 0)
-    cutoff.setDate(cutoff.getDate() - 6)
+  const now = new Date()
+  const today = getToday()
+  const pace = monthPace({ discretionary, spent: monthlyTotal, today: now })
+  const bills = useMemo(() => upcomingBills(recurring, new Date(), 21), [recurring])
+  const curve = useMemo(
+    () => spendCurve(expenses.filter(isDiscretionary), discretionary, new Date()),
+    [expenses, discretionary],
+  )
 
-    const spend = expenses
-      .filter(e => new Date(`${e.date}T00:00:00`) >= cutoff)
-      .reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  const training = showWorkout && hasTemplates
+    ? { rest: totalCount === 0, done: totalCount > 0 && allDone, label: sessionLabel(dayTemplate?.day_label) }
+    : null
 
-    const byDay = new Map()
-    for (const log of foodLogs) {
-      const d = new Date(log.logged_at)
-      if (d < cutoff) continue
-      const key = d.toDateString()
-      byDay.set(key, (byDay.get(key) || 0) + Number(log.calories || 0))
+  // The two colour tiles under the money card: training (or the body
+  // goal on a rest day / without a plan) in sage, savings in mustard.
+  const tiles = []
+  const target = Number(bodyGoal?.data?.target_weight)
+  if (training && !training.rest) {
+    tiles.push({
+      key: 'training', tone: 'sage', kicker: training.label || "Today's session",
+      figure: String(completedCount), small: `/${totalCount}`, sub: training.done ? 'all done' : 'exercises done',
+      onClick: () => navigate('/body/training'),
+    })
+  } else if (showGoals && latestWeight && isFinite(target)) {
+    const p = goalProgress(weightLogs[0]?.weight, latestWeight.weight, target)
+    if (p != null) {
+      tiles.push({
+        key: 'body', tone: 'sage', kicker: 'Body goal', figure: String(Math.round(p * 100)), small: '%',
+        sub: `${Number(latestWeight.weight).toFixed(1)} → ${target} lb`, onClick: () => navigate('/body/progress'),
+      })
     }
-    const avgCalories = byDay.size ? Math.round([...byDay.values()].reduce((a, b) => a + b, 0) / byDay.size) : 0
+  }
+  const fundTarget = Number(financialGoal?.data?.savings_target)
+  if (fundTarget > 0) {
+    const saved = Number(financialGoal?.data?.saved_so_far) || 0
+    tiles.push({
+      key: 'fund', tone: 'mustard', kicker: 'Emergency fund', figure: String(Math.round(Math.min(1, saved / fundTarget) * 100)), small: '%',
+      sub: `${money(Math.round(saved))} of ${fundTarget >= 1000 ? `$${Math.round(fundTarget / 1000)}k` : money(fundTarget)}`,
+      onClick: () => navigate('/money/budget'),
+    })
+  }
 
-    const sessions = weekRow.filter(d => d.state === 'done').length
-    const scheduled = weekRow.filter(d => d.state !== 'rest').length
+  // Today's plan: each row opens its action and ticks itself off once the
+  // data says it is done.
+  const plan = []
+  if (training && !training.rest) {
+    plan.push({
+      key: 'training',
+      title: training.label === 'Training' ? "Today's session" : `${training.label} session`,
+      detail: `${completedCount} of ${totalCount} exercises`,
+      done: training.done, onClick: () => navigate('/body/training'),
+    })
+  }
+  if (showFood) {
+    const meal = mealNow(now)
+    const logged = todayLogs.some(l => l.meal_type === meal)
+    plan.push({
+      key: 'food',
+      title: `Log ${meal}`,
+      detail: todayCalories > 0 ? `${todayCalories.toLocaleString()} kcal so far today` : 'Nothing logged yet today',
+      done: logged, onClick: () => navigate('/body/food'),
+    })
+  }
+  if (showGoals) {
+    const loggedToday = latestWeight?.date === today
+    plan.push({
+      key: 'weight',
+      title: 'Log your weight',
+      detail: loggedToday ? 'Logged this morning' : latestWeight ? `Last ${Number(latestWeight.weight).toFixed(1)} lb` : 'Start your trend',
+      value: loggedToday ? `${Number(latestWeight.weight).toFixed(1)} lb` : undefined,
+      done: loggedToday, onClick: () => openQuickAdd('weight'),
+    })
+  }
+  if (showMoney && unsorted > 0) {
+    plan.push({
+      key: 'sort',
+      title: `Sort ${unsorted} charge${unsorted === 1 ? '' : 's'}`,
+      detail: 'Personal or work',
+      done: false, onClick: () => navigate('/money/sort'),
+    })
+  }
+  const doneCount = plan.filter(p => p.done).length
+  // Unfinished items first, so what still needs doing is never at the bottom.
+  plan.sort((a, b) => Number(a.done) - Number(b.done))
 
-    return { spend, avgCalories, loggedDays: byDay.size, sessions, scheduled }
-  }, [expenses, foodLogs, weekRow])
-
-  const loading = featuresLoading || expLoading || foodLoading || budgetLoading || workoutLoading
-
-  const todayExpenseCount = expenses.filter(e => {
-    const d = new Date(`${e.date}T00:00:00`)
-    const n = new Date()
-    return d.toDateString() === n.toDateString()
-  }).length
-
-  const isWeekly = range === 'weekly'
+  const loading = featuresLoading || expLoading || foodLoading || budgetLoading || workoutLoading || weightLoading || goalsLoading
+  const name = username ? username.charAt(0).toUpperCase() + username.slice(1) : null
 
   return (
-    <div
-      className="mx-auto w-full max-w-[640px] px-4 pb-6 flex flex-col gap-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)' }}
-    >
-      <AppHeader
-        avatarInitial={username?.charAt(0) || '?'}
-        caption={longCaption(new Date())}
-        title={`Hi, ${username ? username.charAt(0).toUpperCase() + username.slice(1) : 'there'}`}
-        right={<IconButton label="Open settings" icon={<SettingsIcon />} onClick={() => navigate('/me')} />}
-      />
-
-      <SegmentedControl
-        value={range}
-        onChange={setRange}
-        options={[{ value: 'today', label: 'Today' }, { value: 'weekly', label: 'Weekly' }]}
-      />
+    <div className="page-container">
+      <div>
+        <AppHeader
+          caption={shortDate(now)}
+          title={name ? `${greeting(now).replace(/^Good (.)/, (_, c) => c.toUpperCase())},` : greeting(now)}
+          warm={name || undefined}
+          avatarInitial={name ? name.charAt(0) : undefined}
+          onAvatar={() => navigate('/me')}
+        />
+      </div>
 
       {loading ? (
-        <div className="flex flex-col gap-2.5">
-          <Skeleton height={64} radius={18} />
-          <Skeleton height={120} radius={18} />
-          <Skeleton height={92} radius={18} />
-          <Skeleton height={200} radius={18} />
+        <div className="flex flex-col gap-3">
+          <Skeleton height={200} radius={22} />
+          <Skeleton height={140} radius={22} />
         </div>
       ) : (
         <>
-          {showWorkout && weekRow.length > 0 && (
-            <WeekRow days={weekRow} onSelect={() => navigate('/body/training')} />
+          {(showMoney || tiles.length > 0) && (
+            <div className="flex flex-col gap-4 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-5">
+              {showMoney && (
+                <SpendCard pace={pace} curve={curve} onOpen={() => navigate('/money/budget')} onSetup={() => navigate('/money/budget')} />
+              )}
+              {tiles.length > 0 && (
+                <div className={`grid gap-3 md:grid-cols-1 md:gap-4 ${tiles.length > 1 ? 'grid-cols-2' : ''}`}>
+                  {tiles.map((t, i) => <Tile key={t.key} {...t} tilt={i % 2 ? -1.4 : 1.2} tapeX={i % 2 ? '70%' : '30%'} />)}
+                </div>
+              )}
+            </div>
           )}
 
-          {showMoney && <SortNudge onClick={() => navigate('/money/sort')} />}
+          {plan.length > 0 && (
+            <section>
+              <SectionHeader plain title="Today" meta={`${doneCount} of ${plan.length} done`} />
+              <Group>
+                {plan.map(p => <PlanRow key={p.key} {...p} />)}
+              </Group>
+            </section>
+          )}
 
-          {showMoney && <MoneyCard onClick={() => navigate('/money/expenses')} />}
+          {showMoney && bills.length > 0 && (
+            <BillsNote bills={bills.slice(0, 3)} setAside={pace.ready && pace.left >= 0} onOpen={() => navigate('/money/budget')} />
+          )}
 
-          <div className="grid grid-cols-3 gap-2.5">
-            {showMoney && (
-              <StatTile
-                icon="💳"
-                label={isWeekly ? 'Spent · 7d' : 'Spent today'}
-                value={formatCurrency(isWeekly ? weekly.spend : todayTotal)}
-                sub={isWeekly ? 'last 7 days' : `${todayExpenseCount} ${todayExpenseCount === 1 ? 'expense' : 'expenses'}`}
-                onClick={() => navigate('/money/expenses')}
-              />
-            )}
-            {showFood && (
-              <StatTile
-                icon="🔥"
-                label={isWeekly ? 'Avg calories' : 'Calories'}
-                value={(isWeekly ? weekly.avgCalories : todayCalories).toLocaleString()}
-                sub={isWeekly
-                  ? `${weekly.loggedDays} ${weekly.loggedDays === 1 ? 'day' : 'days'} logged`
-                  : `P${todayProtein}·C${todayCarbs}·F${todayFat}`}
-                onClick={() => navigate('/body/food')}
-              />
-            )}
-            {showWorkout && (
-              <StatTile
-                icon="💪"
-                label={isWeekly ? 'Sessions' : 'Streak'}
-                value={isWeekly ? `${weekly.sessions}/${weekly.scheduled}` : `${streak} ${streak === 1 ? 'day' : 'days'}`}
-                sub={isWeekly ? 'this week' : totalCount === 0 ? 'Rest day' : `${completedCount}/${totalCount} done`}
-                onClick={() => navigate('/body/training')}
-              />
-            )}
-          </div>
-
-          {showWeight && <WeightCard onViewAll={() => navigate('/body/progress')} />}
+          {!showMoney && plan.length === 0 && (
+            <p className="text-[17px] text-muted">Nothing is switched on for this account yet. Ask the admin to enable money or health features.</p>
+          )}
         </>
       )}
     </div>

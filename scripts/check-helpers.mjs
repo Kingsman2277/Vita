@@ -2,6 +2,7 @@
 // yet — run with `npm run check:helpers`.
 import assert from 'node:assert/strict'
 import { formatCurrency, formatDate } from '../src/lib/helpers.js'
+import { goalProgress, monthPace, spendCurve, upcomingBills } from '../src/lib/today.js'
 import { matchClaims, merchantKey, parseClaims, stripWorkTag, workStatus } from '../src/lib/workSort.js'
 
 const cases = []
@@ -100,6 +101,52 @@ check('status: claimed then a payday passes → in that pay', () => {
 check('notes: "(work)" comes off when marked personal', () => {
   assert.equal(stripWorkTag('Uber ride (work)'), 'Uber ride')
   assert.equal(merchantKey('Michaels Woodbridge'), merchantKey('MICHAELS woodbridge (work)'))
+})
+
+// ─── Today screen (redesign step 2) ───
+const dec14 = new Date(2026, 11, 14, 9, 41)
+check('pace: the mockup month is under pace with $129 a day', () => {
+  // $2,600 of spending money, $269.41 spent by day 14 of 31.
+  const p = monthPace({ discretionary: 2600, spent: 269.41, today: dec14 })
+  assert.equal(p.status, 'under')
+  assert.equal(p.daysLeft, 18)
+  assert.equal(Math.round(p.perDay), 129)
+  assert.ok(p.spentRatio < p.paceRatio)
+})
+check('pace: spending past the tick is ahead, past the total is over', () => {
+  assert.equal(monthPace({ discretionary: 1000, spent: 600, today: dec14 }).status, 'ahead')
+  const over = monthPace({ discretionary: 1000, spent: 1200, today: dec14 })
+  assert.equal(over.status, 'over')
+  assert.equal(over.perDay, 0)
+})
+check('pace: no budget means not ready', () => {
+  assert.equal(monthPace({ discretionary: 0, spent: 50, today: dec14 }).ready, false)
+})
+check('bills: next due date, short months clamp to the last day', () => {
+  const bills = upcomingBills([
+    { name: 'Rent', amount: 1650, day_of_month: 1 },
+    { name: 'Phone', amount: 55, day_of_month: 20 },
+    { name: 'Gym', amount: 30, day_of_month: 31 },
+  ], dec14, 21)
+  assert.deepEqual(bills.map(b => [b.name, b.days]), [['Phone', 6], ['Gym', 17], ['Rent', 18]])
+  const feb = upcomingBills([{ name: 'Gym', amount: 30, day_of_month: 31 }], new Date(2027, 1, 20), 21)
+  assert.equal(feb[0].due.getDate(), 28)
+})
+check('goal progress: 192 → 178, now 184.5 is 54%', () => {
+  assert.equal(Math.round(goalProgress(192, 184.5, 178) * 100), 54)
+  assert.equal(goalProgress(192, 190, 192), null)
+  assert.equal(goalProgress(150, 155, 160), 0.5) // gaining works too
+})
+check('spend curve: one point a day, this month only', () => {
+  const pts = spendCurve([
+    { date: '2026-12-01', amount: 100 }, { date: '2026-12-01', amount: 50 },
+    { date: '2026-12-03', amount: 200 }, { date: '2026-11-30', amount: 999 },
+    { date: '2026-12-20', amount: 999 },
+  ], 1000, new Date(2026, 11, 3))
+  assert.equal(pts.length, 4)
+  assert.deepEqual(pts[1], [1 / 31, 0.15])
+  assert.deepEqual(pts[3], [3 / 31, 0.35])
+  assert.deepEqual(spendCurve([], 0), [])
 })
 
 for (const [status, name] of cases) console.log(`${status === 'ok' ? '  ok' : 'FAIL'}  ${name}`)
