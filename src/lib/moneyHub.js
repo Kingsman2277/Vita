@@ -72,23 +72,100 @@ export function safeToSpend(balance, bills, owing) {
   return fromCents(toCents(balance) - toCents(bills) - toCents(owing || 0))
 }
 
+// What is still owed on a debt after any part payments.
+export function owedLeft(o) {
+  return fromCents(toCents(o.amount) - toCents(o.paid_amount))
+}
+
 export function owedTotals(owed) {
   const open = owed.filter(o => o.status === 'open')
   // The headline total is in CAD; other currencies are listed on their row.
   const cad = open.filter(o => !o.currency || o.currency === 'CAD')
-  const total = fromCents(cad.reduce((s, o) => s + toCents(o.amount), 0))
+  const total = fromCents(cad.reduce((s, o) => s + toCents(owedLeft(o)), 0))
   const otherCurrency = open.length - cad.length
   const byBusiness = {}
   for (const o of cad) {
     const k = o.business || 'Other'
-    byBusiness[k] = fromCents(toCents(byBusiness[k] || 0) + toCents(o.amount))
+    byBusiness[k] = fromCents(toCents(byBusiness[k] || 0) + toCents(owedLeft(o)))
   }
   return { open, total, byBusiness, otherCurrency }
 }
 
+// ---------------------------------------------------------------------------
+// Money in that may pay off something owed to you. Vita asks once per payment
+// (owed_checked) instead of guessing, because the amount often differs from
+// what was written down (a part payment, or a lower amount agreed later).
+
+const NOT_OWED_CATEGORIES = new Set(['pay', 'refund', 'card_payment'])
+const DAY = 24 * 3600 * 1000
+
+function words(s) {
+  return new Set(String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2))
+}
+
+// Open debts this payment could be for, best match first.
+export function owedCandidates(t, owed) {
+  if (t.direction !== 'in' || t.needs_review || t.owed_checked || t.owed_id) return []
+  if (NOT_OWED_CATEGORIES.has(t.category)) return []
+  const when = new Date(t.occurred_at).getTime()
+  const payer = words(t.merchant)
+  return owed
+    .filter(o => o.status === 'open' && (!o.currency || o.currency === 'CAD'))
+    // Only debts that existed when the money came in (a few days' grace).
+    .filter(o => new Date(o.opened_on).getTime() <= when + 3 * DAY)
+    .map(o => {
+      const left = owedLeft(o)
+      let score = 0
+      if (t.business && o.business && t.business === o.business) score += 3
+      if ([...words(o.who)].some(w => payer.has(w))) score += 3
+      if (toCents(left) === toCents(t.amount)) score += 2
+      else if (toCents(t.amount) < toCents(left)) score += 1
+      return { owed: o, left, score, gap: Math.abs(toCents(left) - toCents(t.amount)) }
+    })
+    .sort((a, b) => b.score - a.score || a.gap - b.gap)
+}
+
+// Payments waiting for an answer, each with its best-matching debts.
+export function paymentsToMatch(transactions, owed) {
+  return transactions
+    .map(t => ({ t, candidates: owedCandidates(t, owed) }))
+    .filter(m => m.candidates.length > 0)
+}
+
+// What linking a payment to a debt does. `mode` is 'full' (settled, even if
+// the amount was agreed lower) or 'part' (the rest is still owed).
+export function settleOwed(o, amount, mode) {
+  const paid = fromCents(toCents(o.paid_amount) + toCents(amount))
+  if (mode === 'part' && toCents(paid) < toCents(o.amount)) return { paid_amount: paid }
+  const note = toCents(paid) < toCents(o.amount)
+    ? `settled at ${fmt(paid)} (was ${fmt(o.amount)})`
+    : null
+  return {
+    paid_amount: paid,
+    status: 'paid',
+    paid_at: new Date().toISOString(),
+    ...(note ? { what: o.what ? `${o.what} · ${note}` : note } : {}),
+  }
+}
+
+const fmt = n => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`
+
 // Plain, short flags. Each one says what happened and what to look at.
 export function buildFlags({ transactions, owed, recurring, now = new Date() }) {
   const flags = []
+  for (const { t, candidates } of paymentsToMatch(transactions, owed).slice(0, 3)) {
+    const best = candidates[0]
+    const from = `${fmt(t.amount)} came in${t.merchant ? ` from ${t.merchant}` : ''}.`
+    flags.push({
+      tone: 'attention',
+      key: `owed-${t.id}`,
+      tx: t,
+      // Name a debt only with a real clue (known payer, business or exact amount).
+      text: best.score >= 2
+        ? `${from} Is it ${best.owed.business || best.owed.who} paying the ${fmt(best.left)}?`
+        : `${from} Is it for money someone owes you?`,
+    })
+  }
   const review = transactions.filter(t => t.needs_review)
   if (review.length) {
     flags.push({ tone: 'attention', key: 'review', text: `${review.length} bank alert${review.length > 1 ? 's' : ''} I couldn't read. Tap to sort.` })
