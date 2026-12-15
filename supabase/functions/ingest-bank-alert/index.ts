@@ -56,6 +56,8 @@ function parse(subject: string, rawBody: string) {
     text.match(/\bfrom\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+has\s|\s+sent\s|\.|,|\n)/) ||
     text.match(/\bto\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+was\s|\s+on\s|\.|,|\n)/);
   if (m) merchant = scrub(m[1]);
+  // ATM receipts name no merchant.
+  if (!merchant && /\batm\b/i.test(text)) merchant = direction === "in" ? "ATM deposit" : "ATM withdrawal";
 
   // Balance and threshold alerts state a balance, not money moving.
   if (/\b(balance (is|was|has|fell|dropped)|below|above|threshold|available credit)\b/.test(lower) &&
