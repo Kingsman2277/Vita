@@ -10,12 +10,21 @@ import {
   logAuditEntry,
 } from '../lib/financeReconciliation'
 
+// Every screen and sheet that calls useExpenses() keeps its own copy of the
+// list. When one of them adds, edits or deletes an expense it says so on
+// this event, and every other copy refetches, so a save from the quick-add
+// sheet shows up on the page underneath it straight away.
+const EXPENSES_CHANGED = 'vita:expenses-changed'
+let nextInstance = 0
+
 export function useExpenses() {
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
+  const [instance] = useState(() => ++nextInstance)
 
-  const fetchExpenses = useCallback(async () => {
-    setLoading(true)
+  // `quiet` refetches without the loading skeleton (a background refresh).
+  const fetchExpenses = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true)
     const { data, error } = await supabase
       .from('expenses')
       .select('*')
@@ -33,12 +42,21 @@ export function useExpenses() {
 
   useEffect(() => { fetchExpenses() }, [fetchExpenses])
 
+  useEffect(() => {
+    const onChange = e => { if (e.detail !== instance) fetchExpenses({ quiet: true }) }
+    window.addEventListener(EXPENSES_CHANGED, onChange)
+    return () => window.removeEventListener(EXPENSES_CHANGED, onChange)
+  }, [fetchExpenses, instance])
+
+  const announce = () => window.dispatchEvent(new CustomEvent(EXPENSES_CHANGED, { detail: instance }))
+
   const addExpense = async (expense) => {
     validateExpense(expense)
     const { error } = await supabase.from('expenses').insert(expense)
     if (error) throw error
     logAuditEntry('insert:expense', { category: expense.category, amount: expense.amount })
-    await fetchExpenses()
+    await fetchExpenses({ quiet: true })
+    announce()
   }
 
   const updateExpense = async (id, updates) => {
@@ -46,14 +64,16 @@ export function useExpenses() {
     const { error } = await supabase.from('expenses').update(updates).eq('id', id)
     if (error) throw error
     logAuditEntry('update:expense', { id, category: updates.category, amount: updates.amount })
-    await fetchExpenses()
+    await fetchExpenses({ quiet: true })
+    announce()
   }
 
   const deleteExpense = async (id) => {
     const { error } = await supabase.from('expenses').delete().eq('id', id)
     if (error) throw error
     logAuditEntry('delete:expense', { id })
-    await fetchExpenses()
+    await fetchExpenses({ quiet: true })
+    announce()
   }
 
   // Today totals (discretionary only — exclude reimbursable)
