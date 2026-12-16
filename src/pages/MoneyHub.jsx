@@ -669,29 +669,26 @@ function ConnectSheet({ open, startMode, onClose, hub }) {
       />
       {mode === 'iphone' ? (
         <>
-          <p className="mt-4 text-sm text-fg-2">Your iPhone forwards each CIBC text (from 242226) to Vita the moment it arrives. Texts that match an email alert count once.</p>
+          <p className="mt-4 text-sm text-fg-2">Your iPhone forwards each CIBC text (from 242226) to Vita the moment it arrives. Texts that match an email alert count once. <b>Do this on your iPhone</b>, so you can copy and paste.</p>
           <ol className="mt-3 text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
             <li>In Contacts, save <b>242226</b> as a new contact called <b>CIBC Alerts</b>.</li>
-            <li>Tap the button below to make your phone key. Copy the address and the key as you need them.</li>
-            <li>Open <b>Shortcuts</b>, go to <b>Automation</b>, tap <b>+</b>, then <b>Message</b>.</li>
-            <li>Next to <b>Sender</b>, tap Choose and pick CIBC Alerts. Select <b>Run Immediately</b>, tap Next, then <b>New Blank Automation</b>.</li>
-            <li>Add the action <b>Get Contents of URL</b> and paste the address as the URL.</li>
-            <li>Tap the arrow to show more. Set Method to <b>POST</b>.</li>
-            <li>Under Headers, tap Add new header. Key: <b>X-Vita-Key</b>. Value: paste your key.</li>
-            <li>Set Request Body to <b>JSON</b>. Add a new <b>Text</b> field. Key: <b>sms</b>. For the value, pick <b>Shortcut Input</b>, tap it, and choose <b>Content</b>.</li>
-            <li>Tap Done. Your next CIBC text shows up here by itself.</li>
+            <li>Tap <b>Make my phone link</b> below, then <b>Copy link</b>.</li>
+            <li>Open <b>Shortcuts</b>, tap <b>Automation</b> at the bottom, tap <b>+</b>, and choose <b>Message</b>.</li>
+            <li>Tap <b>Sender</b>, pick CIBC Alerts, tap Done. Choose <b>Run Immediately</b>, then tap Next.</li>
+            <li>Tap <b>New Blank Automation</b>, then <b>Add Action</b>. Search <b>Get Contents of URL</b> and tap it.</li>
+            <li>Tap the blue <b>URL</b> word and paste your link.</li>
+            <li>Tap the <b>›</b> arrow. Change Method to <b>POST</b>. Leave Headers empty.</li>
+            <li>Request Body: <b>JSON</b>. Tap <b>Add new field</b>, choose <b>Text</b>. Type <b>sms</b> as the key. Tap the value, then <b>Shortcut Input</b> just above the keyboard. If you see more than one Shortcut Input option, choose <b>Content</b>.</li>
+            <li>Tap <b>Done</b>. Your next CIBC text shows up in Money Hub by itself.</li>
           </ol>
           {!key ? (
-            <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my phone key'}</Button>
+            <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my phone link'}</Button>
           ) : (
             <div className="mt-4 flex flex-col gap-2">
-              <p className="text-xs text-muted">Address (URL)</p>
-              <input readOnly value={url} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
-              <Button full variant="secondary" onClick={() => copy(url)}>Copy address</Button>
-              <p className="text-xs text-muted mt-2">Phone key (header value)</p>
-              <input readOnly value={key} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
-              <Button full onClick={() => copy(key)}>Copy key</Button>
-              <p className="text-xs text-muted">Keep this key private: anything holding it can add alerts to your hub. You'll only see it once. A new phone key replaces this one; your Zapier key stays as it is.</p>
+              <p className="text-xs text-muted">Your link (it holds your phone key)</p>
+              <input readOnly value={`${url}?key=${key}`} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
+              <Button full onClick={() => copy(`${url}?key=${key}`)}>Copy link</Button>
+              <p className="text-xs text-muted">Keep this link private: anything holding it can add alerts to your hub. You'll only see it once. Making a new one turns this one off; your Zapier key stays as it is.</p>
             </div>
           )}
         </>

@@ -2,9 +2,10 @@
 // - emails sent by the user's own Google Apps Script or Zapier workflow
 //   ({messages: [{id, from, subject, date, body}]});
 // - CIBC text alerts sent by an iPhone Shortcuts automation ({sms: "..."}).
-// Callers authenticate with a per-user key (body "token", "X-Vita-Key" header
-// or "Authorization: Bearer"); only SHA-256 hashes are stored (ingest_tokens:
-// token_hash for Zapier/script, phone_token_hash for the phone).
+// Callers authenticate with a per-user key (body "token", "X-Vita-Key" header,
+// "?key=" in the link, or "Authorization: Bearer"); only SHA-256 hashes are
+// stored (ingest_tokens: token_hash for Zapier/script, phone_token_hash for
+// the phone).
 // Never stores the raw message or any account/card digits; the last 4 digits
 // of a card only pick which of the user's accounts a text belongs to.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -103,7 +104,10 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: "bad json" }), { status: 400, headers: cors });
   }
   const bearer = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const token = String(req.headers.get("x-vita-key") || payload.token || (bearer.length >= 32 ? bearer : ""));
+  // The phone automation carries its key in the link (?key=), so setting it
+  // up is one paste.
+  const queryKey = new URL(req.url).searchParams.get("key") || "";
+  const token = String(req.headers.get("x-vita-key") || payload.token || queryKey || (bearer.length >= 32 ? bearer : ""));
   // A text from the phone ({sms}), or emails: a list, or one posted flat.
   const sms = typeof payload.sms === "string" ? payload.sms.trim().slice(0, 1000) : "";
   const messages = sms
