@@ -7,7 +7,7 @@ import { formatCurrency } from '../lib/helpers'
 import {
   accountOf, billsLeft, buildFlags, cardOwing, categoryLabel, gmailScript, knownBusinesses,
   MONEY_CATEGORIES_IN, MONEY_CATEGORIES_OUT, monthFlows, nextBill, owedCandidates, owedLeft, owedTotals,
-  runningBalance, safeToSpend, settleOwed,
+  runningBalance, safeToSpend, settleOwed, originLabel,
 } from '../lib/moneyHub'
 
 // Wealth · Hub (redesign D × C). What is safe to spend on a taped-in
@@ -225,7 +225,7 @@ function SwipeRow({ open, onOpen, onClose, canConfirm, onConfirm, actions, child
   )
 }
 
-function FeedRow({ t, onClick }) {
+function FeedRow({ t, accounts, onClick }) {
   const review = t.needs_review
   const guess = !review && t.auto_sorted === 'guess'
   const isIn = t.direction === 'in'
@@ -240,7 +240,7 @@ function FeedRow({ t, onClick }) {
           {review ? <Highlight>Alert to sort</Highlight> : t.merchant || (isIn ? 'Money in' : 'Spending')}
         </span>
         <span className="block mt-0.5 text-[13.5px] text-muted truncate">
-          {cat ? `${cat} · ` : ''}{t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {t.source === 'cibc_email' ? 'CIBC alert' : t.source}
+          {cat ? `${cat} · ` : ''}{t.business ? `${t.business} · ` : ''}{shortDate(t.occurred_at)} · {originLabel(t, accounts)}
           {review && t.subject ? ` · ${t.subject}` : ''}
         </span>
       </span>
@@ -416,7 +416,7 @@ export default function MoneyHub() {
                   { key: 'del', icon: '🗑️', label: 'Delete', tone: 'orange', onClick: () => { setSwipeOpen(null); setSheet({ type: 'delete', item: t }) } },
                 ]}
               >
-                <FeedRow t={t} onClick={() => setSheet({ type: 'tx', item: t })} />
+                <FeedRow t={t} accounts={accounts} onClick={() => setSheet({ type: 'tx', item: t })} />
               </SwipeRow>
             ))}
           </Group>

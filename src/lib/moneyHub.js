@@ -212,6 +212,7 @@ export const MONEY_CATEGORIES_OUT = [
   { value: 'pet', label: 'Pet' },
   { value: 'savings', label: 'Savings' },
   { value: 'card_payment', label: 'Card payment' },
+  { value: 'cash', label: 'Cash withdrawal' },
   { value: 'other', label: 'Other' },
 ]
 
@@ -296,4 +297,23 @@ function setup() {
   syncToVita();
 }
 `
+}
+
+// Where a row came from, in plain words: which account, and whether the bank
+// reported it or you logged it yourself. Shown on every row in Money Hub and
+// Expenses so it's always clear why something is there.
+export function isFromBank(row) {
+  if (!row) return false
+  return row.source === 'cibc_email' || String(row.source_ref || '').startsWith('cibc-stmt:')
+}
+
+export function accountShortName(kind) {
+  if (kind === 'credit_card') return 'Visa'
+  if (kind === 'chequing') return 'Debit'
+  return 'Cash'
+}
+
+export function originLabel(row, accounts = []) {
+  const kind = accounts.find(a => a.id === row.account_id)?.kind
+  return `${accountShortName(kind)} · ${isFromBank(row) ? 'from bank' : 'you logged'}`
 }

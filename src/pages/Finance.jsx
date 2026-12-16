@@ -9,6 +9,7 @@ import { useMonthNavigation } from '../hooks/useMonthNavigation'
 import { filterByMonth } from '../lib/dateFilters'
 import { isDiscretionary } from '../lib/financeReconciliation'
 import { formatCurrency, formatDate, getToday, EXPENSE_CATEGORIES } from '../lib/helpers'
+import { accountShortName, isFromBank } from '../lib/moneyHub'
 
 // Wealth → Expenses: the log. What did I buy? Search it, filter it, read it
 // a day at a time, fix a row. How much is left lives on Budget, and how
@@ -21,6 +22,23 @@ const DOT_CLAIM = 'var(--wi-mustard-fill)'
 
 function categoryLabel(value) {
   return EXPENSE_CATEGORIES.find(c => c.value === value)?.label || value
+}
+
+const PAID_WITH = [
+  { value: 'debit', label: 'Debit' },
+  { value: 'visa', label: 'Visa' },
+  { value: 'cash', label: 'Cash' },
+]
+
+// "Visa · from bank" / "Debit · you logged": why the row is here.
+// Rows from before the bank feed (Dec 1) have no ledger row: no label.
+function originOf(exp) {
+  if (!exp.tx_id) return null
+  if (exp.tx && isFromBank(exp.tx)) {
+    const kind = exp.paid_with === 'visa' ? 'credit_card' : 'chequing'
+    return `${accountShortName(kind)} · from bank`
+  }
+  return `${PAID_WITH.find(p => p.value === exp.paid_with)?.label || 'Debit'} · you logged`
 }
 
 function Amount({ value }) {
@@ -55,9 +73,14 @@ function FieldLabel({ htmlFor, children }) {
 const LINE_INPUT = 'w-full bg-transparent border-0 border-b-2 border-pen rounded-none !px-0 py-2 text-[17px] text-fg focus:border-accent focus:shadow-none'
 
 // The fields shared by the add and edit sheets.
-function ExpenseFields({ form, setForm, idPrefix, autoFocus = false }) {
+function ExpenseFields({ form, setForm, idPrefix, autoFocus = false, fromBank = false }) {
   return (
     <div className="flex flex-col gap-6 mb-6">
+      {fromBank && (
+        <p className="text-[14px] text-muted -mb-2">
+          From your bank. The amount, date and card come from CIBC; you can change the name, category and work tag.
+        </p>
+      )}
       <div>
         <FieldLabel htmlFor={`${idPrefix}-amount`}>How much</FieldLabel>
         <div className="flex items-baseline gap-1 text-fg">
@@ -72,6 +95,7 @@ function ExpenseFields({ form, setForm, idPrefix, autoFocus = false }) {
             onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
             className="nb-figure min-w-0 flex-1 bg-transparent border-0 !p-0 text-[44px] text-fg focus:shadow-none"
             required
+            disabled={fromBank}
             autoFocus={autoFocus}
           />
         </div>
@@ -108,8 +132,27 @@ function ExpenseFields({ form, setForm, idPrefix, autoFocus = false }) {
           value={form.date}
           onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
           className={LINE_INPUT}
+          disabled={fromBank}
         />
       </div>
+
+      {!fromBank && (
+        <div>
+          <p className="wi-label mb-2">Paid with</p>
+          <div className="flex flex-wrap gap-2">
+            {PAID_WITH.map(p => (
+              <CategoryPill key={p.value} active={form.paid_with === p.value} onClick={() => setForm(f => ({ ...f, paid_with: p.value }))}>
+                {p.label}
+              </CategoryPill>
+            ))}
+          </div>
+          <p className="text-[13px] text-muted mt-2">
+            {form.paid_with === 'visa'
+              ? 'Visa buys come in from your bank on their own. If you log one first, Vita matches it up when the bank reports it.'
+              : 'It shows on Money Hub too, and comes off your balance.'}
+          </p>
+        </div>
+      )}
 
       {/* Work reimbursable. `is_recurring` is the column name; it means
           work reimbursable, not a repeating expense. */}
@@ -142,7 +185,7 @@ function dayHeading(date) {
   return new Date(y, m - 1, d).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-const EMPTY_FORM = () => ({ amount: '', category: 'groceries', note: '', date: getToday(), is_recurring: false })
+const EMPTY_FORM = () => ({ amount: '', category: 'groceries', note: '', date: getToday(), is_recurring: false, paid_with: 'debit' })
 
 export default function Finance() {
   const { expenses, loading, addExpense, updateExpense, deleteExpense } = useExpenses()
@@ -154,7 +197,7 @@ export default function Finance() {
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
-  const [editForm, setEditForm] = useState({ amount: '', category: 'groceries', note: '', date: '', is_recurring: false })
+  const [editForm, setEditForm] = useState({ amount: '', category: 'groceries', note: '', date: '', is_recurring: false, paid_with: 'debit' })
 
   const monthExpenses = useMemo(
     () => filterByMonth(expenses, selectedMonth.year, selectedMonth.month, 'date'),
@@ -203,7 +246,7 @@ export default function Finance() {
       return
     }
     try {
-      await addExpense({ amount: amt, category: form.category, note: form.note || null, date: form.date, is_recurring: form.is_recurring })
+      await addExpense({ amount: amt, category: form.category, note: form.note || null, date: form.date, is_recurring: form.is_recurring, paid_with: form.paid_with })
       toast.success('Expense added!')
       setModalOpen(false)
       setForm(EMPTY_FORM())
@@ -221,6 +264,7 @@ export default function Finance() {
       note: exp.note || '',
       date: exp.date,
       is_recurring: exp.is_recurring || false,
+      paid_with: exp.paid_with || 'debit',
     })
     setEditModalOpen(true)
   }
@@ -240,6 +284,7 @@ export default function Finance() {
         note: editForm.note || null,
         date: editForm.date,
         is_recurring: editForm.is_recurring,
+        paid_with: editForm.paid_with,
       })
       toast.success('Updated!')
       setEditModalOpen(false)
@@ -378,7 +423,7 @@ export default function Finance() {
                         title={<span className="font-semibold">{exp.is_recurring ? <Highlight>{title}</Highlight> : title}</span>}
                         meta={
                           <span className="text-[13px] min-w-0">
-                            {categoryLabel(exp.category)}
+                            {categoryLabel(exp.category)}{originOf(exp) ? ` · ${originOf(exp)}` : ''}
                             {/* `is_recurring` is the column name; it means work
                                 reimbursable, not a repeating expense. */}
                             {exp.is_recurring && ' · reimbursable'}
@@ -405,11 +450,14 @@ export default function Finance() {
 
       <Modal open={editModalOpen} onClose={() => { setEditModalOpen(false); setEditingExpense(null) }} title="Edit expense">
         <form onSubmit={handleEditExpense}>
-          <ExpenseFields form={editForm} setForm={setEditForm} idPrefix="edit-expense" />
+          <ExpenseFields form={editForm} setForm={setEditForm} idPrefix="edit-expense" fromBank={!!(editingExpense?.tx && isFromBank(editingExpense.tx))} />
           <div className="flex gap-3">
-            <Button variant="secondary" onClick={handleDeleteFromEdit} className="flex-1 !text-danger !border-danger">
-              Delete
-            </Button>
+            {/* A bank row stays: it's real money. Fix it on Money Hub instead. */}
+            {!(editingExpense?.tx && isFromBank(editingExpense.tx)) && (
+              <Button variant="secondary" onClick={handleDeleteFromEdit} className="flex-1 !text-danger !border-danger">
+                Delete
+              </Button>
+            )}
             <Button type="submit" className="flex-1">
               Save changes
             </Button>

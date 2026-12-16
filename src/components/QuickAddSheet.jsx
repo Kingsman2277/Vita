@@ -100,6 +100,7 @@ function ExpenseForm({ onDone }) {
   const [note, setNote] = useState('')
   const [date, setDate] = useState(getToday())
   const [reimbursable, setReimbursable] = useState(false)
+  const [paidWith, setPaidWith] = useState('debit')
   const [saving, setSaving] = useState(false)
 
   const value = Number(amount) || 0
@@ -110,7 +111,7 @@ function ExpenseForm({ onDone }) {
     try {
       // `is_recurring` is the existing column name — it means "work
       // reimbursable", not a repeating expense (§6.2).
-      await addExpense({ amount: value, category, note: note || null, date, is_recurring: reimbursable })
+      await addExpense({ amount: value, category, note: note || null, date, is_recurring: reimbursable, paid_with: paidWith })
       toast.success('Expense logged')
       onDone()
     } catch (err) {
@@ -145,6 +146,21 @@ function ExpenseForm({ onDone }) {
       <Field label="Date">
         <input type="date" className={inputClass} value={date} onChange={e => setDate(e.target.value)} />
       </Field>
+
+      {/* Visa buys come in from the bank on their own; this is mostly for
+          debit and cash. A Visa one logged early is matched up later. */}
+      <div className="flex flex-wrap items-center gap-2 mb-3" role="group" aria-label="Paid with">
+        <span className="text-[13px] font-bold uppercase tracking-[0.06em] mr-1">Paid with</span>
+        {[['debit', 'Debit'], ['visa', 'Visa'], ['cash', 'Cash']].map(([v, label]) => (
+          <button key={v} type="button" onClick={() => setPaidWith(v)} aria-pressed={paidWith === v} className="rc-chip">
+            <span aria-hidden="true" className="absolute inset-x-0 -inset-y-1" />
+            {label}
+          </button>
+        ))}
+      </div>
+      {paidWith === 'visa' && (
+        <p className="text-[13px] mb-2 opacity-80">Visa buys come in from your bank by themselves. Vita matches this one up when it arrives.</p>
+      )}
 
       <button
         type="button"

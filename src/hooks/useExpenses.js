@@ -25,11 +25,21 @@ export function useExpenses() {
   // `quiet` refetches without the loading skeleton (a background refresh).
   const fetchExpenses = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setLoading(true)
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('expenses')
-      .select('*')
+      // `tx` is the matching ledger row (Money Hub): it says whether the bank
+      // reported this or you logged it, and on which account.
+      .select('*, tx:money_transactions(source, source_ref, account_id)')
       .order('date', { ascending: false })
       .order('created_at', { ascending: false })
+    if (error) {
+      // Never lose the list over the extra detail: fall back to plain rows.
+      ;({ data, error } = await supabase
+        .from('expenses')
+        .select('*')
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false }))
+    }
     const rows = data || []
     setExpenses(rows)
     setLoading(false)

@@ -33,6 +33,17 @@ export function useMoneyHub() {
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
+  // An expense saved anywhere also lands here (the database adds it to the
+  // ledger), so refresh when one changes.
+  useEffect(() => {
+    const onChange = e => { if (e.detail !== 'money-hub') fetchAll() }
+    window.addEventListener('vita:expenses-changed', onChange)
+    return () => window.removeEventListener('vita:expenses-changed', onChange)
+  }, [fetchAll])
+
+  // Ledger edits can add, change or remove the matching expense too.
+  const announce = () => window.dispatchEvent(new CustomEvent('vita:expenses-changed', { detail: 'money-hub' }))
+
   // Live: a new bank alert lands → it shows up without a refresh.
   useEffect(() => {
     let channel
@@ -72,18 +83,21 @@ export function useMoneyHub() {
     const { error } = await supabase.from('money_transactions').insert({ source: 'manual', ...tx })
     if (error) throw error
     await fetchAll()
+    announce()
   }
 
   const updateTransaction = async (id, updates) => {
     const { error } = await supabase.from('money_transactions').update(updates).eq('id', id)
     if (error) throw error
     await fetchAll()
+    announce()
   }
 
   const deleteTransaction = async id => {
     const { error } = await supabase.from('money_transactions').delete().eq('id', id)
     if (error) throw error
     await fetchAll()
+    announce()
   }
 
   const addOwed = async item => {
