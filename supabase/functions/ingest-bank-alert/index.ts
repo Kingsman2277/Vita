@@ -74,10 +74,15 @@ function parse(subject: string, rawBody: string) {
   let merchant: string | null = null;
   const m =
     text.match(/([A-Z][A-Za-z.'\- ]{1,40}?) sent you/) ||
-    text.match(/\bat\s+([A-Z0-9][A-Za-z0-9&'.*#\- ]{1,40}?)(?:\s+on\s|\s+for\s|\s+with\s|\.|,|\n)/) ||
+    text.match(/\bat\s+([A-Z0-9][A-Za-z0-9&'.*#\/\- ]{1,60}?)(?:\s+on\s|\s+for\s|\s+with\s|\.|,|\n)/) ||
     text.match(/\bfrom\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+has\s|\s+sent\s|\.|,|\n)/) ||
     text.match(/\bto\s+([A-Z][A-Za-z0-9&'.\- ]{1,40}?)(?:\s+was\s|\s+on\s|\.|,|\n)/);
   if (m) merchant = scrub(cleanMerchant(m[1])) || null;
+  // Card texts: whatever sits between "at" and "with your card".
+  if (!merchant) {
+    const t = text.match(/\bat\s+(.{2,80}?)\s+with your card/i);
+    if (t) merchant = scrub(cleanMerchant(t[1])) || null;
+  }
   // ATM receipts name no merchant.
   if (!merchant && /\batm\b/i.test(text)) merchant = direction === "in" ? "ATM deposit" : "ATM withdrawal";
 
