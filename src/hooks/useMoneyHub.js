@@ -21,7 +21,7 @@ export function useMoneyHub() {
       supabase.from('money_transactions').select('*').gte('occurred_at', since).order('occurred_at', { ascending: false }),
       supabase.from('money_owed').select('*').order('opened_on', { ascending: true }),
       supabase.from('recurring_expenses').select('*').order('day_of_month'),
-      supabase.from('ingest_tokens').select('created_at,last_used_at').maybeSingle(),
+      supabase.from('ingest_tokens').select('created_at,last_used_at,phone_token_hash,phone_last_used_at').maybeSingle(),
     ])
     setAccounts(a.data || [])
     setTransactions(t.data || [])
@@ -69,8 +69,9 @@ export function useMoneyHub() {
     }
   }, [fetchAll])
 
-  const saveAccount = async ({ id, kind, name, starting_balance }) => {
+  const saveAccount = async ({ id, kind, name, starting_balance, card_last4 }) => {
     const row = { kind, name, institution: 'CIBC', starting_balance: Number(starting_balance), starting_at: new Date().toISOString() }
+    if (card_last4 !== undefined) row.card_last4 = card_last4 || null
     const q = id
       ? supabase.from('money_accounts').update(row).eq('id', id)
       : supabase.from('money_accounts').insert(row)
@@ -125,8 +126,21 @@ export function useMoneyHub() {
     return token
   }
 
+  // A second key just for the iPhone automation that forwards CIBC texts.
+  // Making it never touches the Zapier key.
+  const createPhoneToken = async () => {
+    const token = newToken()
+    const phone_token_hash = await sha256Hex(token)
+    const { error } = connected
+      ? await supabase.from('ingest_tokens').update({ phone_token_hash, phone_last_used_at: null }).not('user_id', 'is', null)
+      : await supabase.from('ingest_tokens').insert({ token_hash: await sha256Hex(newToken()), phone_token_hash })
+    if (error) throw error
+    await fetchAll()
+    return token
+  }
+
   return {
-    accounts, transactions, owed, recurring, connected, loading, lastEvent,
+    accounts, transactions, owed, recurring, connected, loading, lastEvent, createPhoneToken,
     refetch: fetchAll, saveAccount, addTransaction, updateTransaction, deleteTransaction,
     addOwed, updateOwed, markPaid, createToken,
   }

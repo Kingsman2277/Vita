@@ -304,7 +304,7 @@ function setup() {
 // Expenses so it's always clear why something is there.
 export function isFromBank(row) {
   if (!row) return false
-  return row.source === 'cibc_email' || String(row.source_ref || '').startsWith('cibc-stmt:')
+  return row.source === 'cibc_email' || row.source === 'cibc_sms' || String(row.source_ref || '').startsWith('cibc-stmt:')
 }
 
 export function accountShortName(kind) {

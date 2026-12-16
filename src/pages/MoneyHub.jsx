@@ -427,12 +427,17 @@ export default function MoneyHub() {
         <p className="nb-hand text-[28px]">{connected ? 'CIBC alerts are connected' : 'Connect CIBC alerts'}</p>
         <p className="text-[14.5px] leading-relaxed text-muted mt-1">
           {connected
-            ? `Last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Make a new key if you ever need to reconnect.`
+            ? `Emails: last sync ${timeAgo(connected.last_used_at) || 'not yet'}. Texts: ${connected.phone_token_hash ? `last one ${timeAgo(connected.phone_last_used_at) || 'not yet'}` : 'not set up'}.`
             : 'Zapier or a small Google script sends each CIBC alert email here. It takes a few minutes, and Vita never sees your bank login.'}
         </p>
-        <Button className="mt-4" variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
-          {connected ? 'Make a new key' : 'Connect alerts'}
-        </Button>
+        <div className="mt-4 flex flex-col gap-2">
+          {connected && !connected.phone_token_hash && (
+            <Button variant="primary" size="md" full onClick={() => setSheet({ type: 'connect', mode: 'iphone' })}>Send CIBC texts from my iPhone</Button>
+          )}
+          <Button variant={connected ? 'secondary' : 'primary'} size="md" full onClick={() => setSheet({ type: 'connect' })}>
+            {connected ? 'Keys and setup' : 'Connect alerts'}
+          </Button>
+        </div>
       </ColorCard>
 
       <AccountSheet open={sheet?.type === 'account'} item={sheet?.item} onClose={close} hub={hub} />
@@ -471,7 +476,7 @@ export default function MoneyHub() {
           </div>
         )}
       </BottomSheet>
-      <ConnectSheet open={sheet?.type === 'connect'} onClose={close} hub={hub} />
+      <ConnectSheet open={sheet?.type === 'connect'} startMode={sheet?.mode} onClose={close} hub={hub} />
       <BottomSheet open={sheet?.type === 'safe'} onClose={close} title="Safe to spend">
         <div className="flex flex-col gap-2 text-[15px]">
           <Row label="Chequing balance" value={balance == null ? '—' : formatCurrency(balance)} />
@@ -497,14 +502,15 @@ function Row({ label, value, bold }) {
 function AccountSheet({ open, item, onClose, hub }) {
   const [amount, setAmount] = useState('')
   const [name, setName] = useState('')
+  const [last4, setLast4] = useState('')
   useEffect(() => {
-    if (open) { setAmount(item?.id ? String(item.starting_balance) : ''); setName(item?.name || '') }
+    if (open) { setAmount(item?.id ? String(item.starting_balance) : ''); setName(item?.name || ''); setLast4(item?.card_last4 || '') }
   }, [open, item])
   const isCard = item?.kind === 'credit_card'
   const save = async e => {
     e.preventDefault()
     try {
-      await hub.saveAccount({ id: item?.id, kind: item?.kind, name: name || item?.name, starting_balance: amount })
+      await hub.saveAccount({ id: item?.id, kind: item?.kind, name: name || item?.name, starting_balance: amount, card_last4: last4 })
       toast.success('Saved')
       onClose()
     } catch (err) { toast.error(err?.message || 'Could not save') }
@@ -519,6 +525,8 @@ function AccountSheet({ open, item, onClose, hub }) {
         </p>
         <input className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Name" />
         <input className={`${inputClass} text-2xl font-bold text-center`} type="number" inputMode="decimal" step="0.01" required autoFocus value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
+        <input className={inputClass} value={last4} onChange={e => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" pattern="[0-9]{4}" placeholder="Card ending (last 4 digits)" aria-label="Card ending" />
+        <p className="text-xs text-muted -mt-1">CIBC texts name only the card's last 4 digits; this sends them to the right account.</p>
         <Button type="submit" full>Save</Button>
       </form>
     </BottomSheet>
@@ -632,19 +640,19 @@ function TxSheet({ open, item, onClose, hub, accounts, businesses }) {
   )
 }
 
-function ConnectSheet({ open, onClose, hub }) {
+function ConnectSheet({ open, startMode, onClose, hub }) {
   const [mode, setMode] = useState('zapier')
   const [script, setScript] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (!open) { setScript(''); setKey('') } }, [open])
+  useEffect(() => { if (!open) { setScript(''); setKey('') } else setMode(startMode || 'zapier') }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ingest-bank-alert`
   const host = (() => { try { return new URL(url).host } catch { return '' } })()
   const make = async () => {
     setBusy(true)
     try {
-      const token = await hub.createToken()
-      if (mode === 'zapier') setKey(token)
+      const token = mode === 'iphone' ? await hub.createPhoneToken() : await hub.createToken()
+      if (mode !== 'script') setKey(token)
       else setScript(gmailScript({ url, token }))
     } catch (err) { toast.error(err?.message || 'Could not make your key') }
     setBusy(false)
@@ -657,9 +665,37 @@ function ConnectSheet({ open, onClose, hub }) {
       <SegmentedControl
         value={mode}
         onChange={(v) => { setMode(v); setScript(''); setKey('') }}
-        options={[{ value: 'zapier', label: 'Zapier' }, { value: 'script', label: 'Google script' }]}
+        options={[{ value: 'iphone', label: 'iPhone texts' }, { value: 'zapier', label: 'Zapier' }, { value: 'script', label: 'Google script' }]}
       />
-      {mode === 'zapier' ? (
+      {mode === 'iphone' ? (
+        <>
+          <p className="mt-4 text-sm text-fg-2">Your iPhone forwards each CIBC text (from 242226) to Vita the moment it arrives. Texts that match an email alert count once.</p>
+          <ol className="mt-3 text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
+            <li>In Contacts, save <b>242226</b> as a new contact called <b>CIBC Alerts</b>.</li>
+            <li>Tap the button below to make your phone key. Copy the address and the key as you need them.</li>
+            <li>Open <b>Shortcuts</b>, go to <b>Automation</b>, tap <b>+</b>, then <b>Message</b>.</li>
+            <li>Next to <b>Sender</b>, tap Choose and pick CIBC Alerts. Select <b>Run Immediately</b>, tap Next, then <b>New Blank Automation</b>.</li>
+            <li>Add the action <b>Get Contents of URL</b> and paste the address as the URL.</li>
+            <li>Tap the arrow to show more. Set Method to <b>POST</b>.</li>
+            <li>Under Headers, tap Add new header. Key: <b>X-Vita-Key</b>. Value: paste your key.</li>
+            <li>Set Request Body to <b>JSON</b>. Add a new <b>Text</b> field. Key: <b>sms</b>. For the value, pick <b>Shortcut Input</b>, tap it, and choose <b>Content</b>.</li>
+            <li>Tap Done. Your next CIBC text shows up here by itself.</li>
+          </ol>
+          {!key ? (
+            <Button className="mt-4" full disabled={busy} onClick={make}>{busy ? 'Making…' : 'Make my phone key'}</Button>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <p className="text-xs text-muted">Address (URL)</p>
+              <input readOnly value={url} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
+              <Button full variant="secondary" onClick={() => copy(url)}>Copy address</Button>
+              <p className="text-xs text-muted mt-2">Phone key (header value)</p>
+              <input readOnly value={key} className={`${inputClass} font-mono text-[11px]`} onFocus={e => e.target.select()} />
+              <Button full onClick={() => copy(key)}>Copy key</Button>
+              <p className="text-xs text-muted">Keep this key private: anything holding it can add alerts to your hub. You'll only see it once. A new phone key replaces this one; your Zapier key stays as it is.</p>
+            </div>
+          )}
+        </>
+      ) : mode === 'zapier' ? (
         <>
           <ol className="mt-4 text-sm text-fg-2 flex flex-col gap-2 list-decimal pl-5">
             <li>Tap the button below to make your Vita key. A new key replaces the old one.</li>
